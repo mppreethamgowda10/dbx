@@ -1,3 +1,4 @@
+import RangeLab from './RangeLab';
 import Applications from "./Applications"; import {GraduationCap,TrainFront} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, ArrowDownToLine, Box, ChevronDown, ChevronRight, CircleHelp, Command, Database, ExternalLink, Folder, HardDrive, History, LayoutDashboard, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings2, Sun, Table2, Terminal, X } from 'lucide-react';
@@ -12,7 +13,7 @@ import AdvancedLab from './AdvancedLab';
 import { HistoryPage, PerformancePage, SettingsPage, StoragePage } from './pages';
 
 export const navigation: { name: Page; icon: typeof Database; group: string }[] = [
-  { name: 'Overview', icon: LayoutDashboard, group: 'WORKSPACE' }, { name: 'SQL Editor', icon: Terminal, group: '' }, { name: 'Tables', icon: Table2, group: '' }, { name: 'Data Structures', icon: Box, group: '' }, { name: 'Advanced Lab', icon: Box, group: 'ENGINE LAB' }, { name: 'Exam recovery', icon: GraduationCap, group: 'APPLICATIONS' }, { name: 'Train reservations', icon: TrainFront, group: '' }, { name: 'Query History', icon: History, group: 'OBSERVABILITY' }, { name: 'Performance', icon: Activity, group: '' }, { name: 'Storage', icon: HardDrive, group: '' }, { name: 'Settings', icon: Settings2, group: 'PROJECT' },
+  { name: 'Overview', icon: LayoutDashboard, group: 'WORKSPACE' }, { name: 'SQL Editor', icon: Terminal, group: '' }, { name: 'Tables', icon: Table2, group: '' }, { name: 'Data Structures', icon: Box, group: '' }, { name: 'Index lab', icon: Activity, group: 'ENGINE LAB' }, { name: 'Advanced Lab', icon: Box, group: '' }, { name: 'Exam recovery', icon: GraduationCap, group: 'APPLICATIONS' }, { name: 'Train reservations', icon: TrainFront, group: '' }, { name: 'Query History', icon: History, group: 'OBSERVABILITY' }, { name: 'Performance', icon: Activity, group: '' }, { name: 'Storage', icon: HardDrive, group: '' }, { name: 'Settings', icon: Settings2, group: 'PROJECT' },
 ];
 const initialSql = '-- Find a student using the primary-key index\nSELECT * FROM Students WHERE ID = 103;';
 function getPage(): Page { const hash = decodeURIComponent(location.hash.slice(1)); return navigation.find(n => n.name === hash)?.name || 'Overview'; }
@@ -64,6 +65,7 @@ export default function App() {
     <div className="workspace"><header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-toggle" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={20} /></button><Folder size={16} /><span>{projectName}</span><ChevronRight size={14} /><strong>{page}</strong></div><div className="topbar-actions"><Badge tone={online ? 'green' : 'red'}><span className={`status-dot ${online ? '' : 'offline'}`} />{online ? 'Connected' : 'Offline'}</Badge><span className="topbar-divider" /><button aria-label="Search pages and tables" className="search-trigger" onClick={() => { setSearch(''); setSearchOpen(true); }}><Search size={16} /><span>Search anything…</span><kbd>⌃ K</kbd></button><button className="icon-button" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} title="Toggle theme" aria-label="Toggle theme">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><button className="profile-avatar" onClick={() => navigate('Settings')} title="Project settings">D</button></div></header>
       <main className="main" id="main-content">
         {browserMode && page === 'Overview' && <div className="browser-notice"><Database size={16}/> C17 · WebAssembly · Your tables and history stay in this browser.</div>}
+        {page==='Index lab' && <RangeLab/>}
         {(page==='Exam recovery'||page==='Train reservations') && <Applications key={page} exam={page==='Exam recovery'} tables={tables} refresh={refresh} view={name=>{setSelectedTable(name);navigate('Tables')}} editor={openEditor}/>}
         {error && browserMode && <Button onClick={async () => { try { const backup = await api<{backup:unknown}>('backup'); download('dbx-original-backup.json', JSON.stringify(backup.backup,null,2),'application/json'); } catch(e) { notify((e as Error).message,true); } }}>Download original backup</Button>}
         {error && <ErrorBox message={`Engine connection: ${error}${data ? ' Displayed metrics are from the last successful refresh.' : ''}`} retry={refresh} />}

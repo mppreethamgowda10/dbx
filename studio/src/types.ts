@@ -11,4 +11,4 @@ export type BrowseResult = { ok: boolean; error?: string; columns: Column[]; row
 export type BenchmarkMeasurement = { medianMs: number; p95Ms: number; samples: number; operationsPerSample: number };
 export type BenchmarkResult = { records: number; buildMs: number; timestamp: string; platform: string; cpu: string; method: string; exact: { linear: BenchmarkMeasurement; hash: BenchmarkMeasurement }; range: { linear: BenchmarkMeasurement; bplus: BenchmarkMeasurement }; prefix: { linear: BenchmarkMeasurement; trie: BenchmarkMeasurement } };
 export type BenchmarkJob = { status: 'idle' | 'running' | 'complete' | 'error' | 'cancelled'; completed: number; total: number; current: number | null; error: string | null };
-export type Page = 'Exam recovery' | 'Train reservations' | 'Overview' | 'SQL Editor' | 'Tables' | 'Data Structures' | 'Advanced Lab' | 'Query History' | 'Performance' | 'Storage' | 'Settings';
+export type Page = 'Index lab' | 'Exam recovery' | 'Train reservations' | 'Overview' | 'SQL Editor' | 'Tables' | 'Data Structures' | 'Advanced Lab' | 'Query History' | 'Performance' | 'Storage' | 'Settings';

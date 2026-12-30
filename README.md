@@ -40,3 +40,9 @@ ExamRooms holds eight room IDs from 1 to 8, capacity, step-free capacity, demand
 ## Verification
 
 Install Python 3, networkx and Playwright with Chromium. Run npm test from the root for solver and HTTP checks. With the built site running, run python3 tests/browser.py and python3 tests/suite.py. In studio run npm run test:wasm and npm run test:ui for the supplied engine and interface tests.
+
+## Live demonstration · Which index wins?
+
+Open Index lab from Overview. Ask the audience which method wins for IDs 1–14. Replay the C trace to see the three disjoint sums 18 + 45 + 91 = 154. Switch from Read only to Mixed to Write heavy. Prefix sums, the segment tree and the scan win respectively. Ask someone to narrow the interval to one record and explain the new outcome.
+
+The lab runs on 16 editable sample values, separate from saved SQL data. Each trial compares 100 operations on prebuilt structures using aggregate cell accesses. A point increment reads and writes every affected cell. A scan has one cell to update, a tree has five and prefix sums must update the whole affected suffix. These counts do not predict elapsed time. Use Performance for timed benchmarks.

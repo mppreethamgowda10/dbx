@@ -66,7 +66,9 @@ static int readnum(int high) {
 }
 #include "applications.h"
 #include "search.h"
+#include "range.h"
 int main(int argc, char **argv) {
+  if (argc == 2 && !strcmp(argv[1], "range")) return range_lab();
   if (argc == 2) {
     if (!strcmp(argv[1], "rail"))
       return rail();

@@ -13,6 +13,18 @@ with sync_playwright() as p:
   s.wait_for_selector("text=Database overview")
   s.wait_for_selector(".metric-card")
   s.screenshot(path='/tmp/overview.png')
+  nav("Index lab")
+  for label,winner in [("Mixed","Segment tree"),("Read only","Prefix sums"),("Write heavy","Linear scan")]:
+   nav(label)
+   s.get_by_text("Lowest cost · "+winner,exact=True).wait_for()
+  nav("Mixed")
+  s.get_by_text("Lowest cost · Segment tree",exact=True).wait_for()
+  nav("Replay")
+  s.get_by_text("0 / 3 nodes",exact=True).wait_for()
+  nav("Next node")
+  s.get_by_text("1 / 3 nodes",exact=True).wait_for()
+  nav("Reset")
+  s.screenshot(path="/tmp/indexlab.png")
   for app in ['Train reservations','Exam recovery']:
    nav(app)
    nav('Create sample & run')

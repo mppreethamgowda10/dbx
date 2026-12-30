@@ -4,7 +4,7 @@ module.exports = function (req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).end();
   const data = req.body;
-  if (data?.mode === "rail") {
+  if (data?.mode === "rail" || data?.mode === "range") {
     if (
       !Array.isArray(data.values) ||
       data.values.length > 98 ||

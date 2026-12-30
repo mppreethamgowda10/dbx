@@ -1,0 +1,98 @@
+.rangeLab {
+  max-width: 1150px;
+  margin: auto;
+  font-size: 14px;
+}
+.rlControls,
+.rlEdit {
+  display: flex;
+  gap: 22px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.rlControls label {
+  flex: 1;
+  min-width: 140px;
+}
+.rlControls b {
+  float: right;
+  font-family: var(--font-mono);
+}
+.rlControls input {
+  display: block;
+  width: 100%;
+  accent-color: var(--accent);
+  margin: 12px 0;
+}
+.rlBoard,
+.rlCompare {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  background: var(--surface);
+}
+.rlBoard {
+  background: #101d25;
+  color: #edf5ee;
+}
+.rlBoard svg {
+  display: block;
+  min-width: 790px;
+  width: 100%;
+  font: 15px var(--font-mono);
+  text-anchor: middle;
+}
+.rangeLab header,
+.rlBoard footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.rlBoard header span,
+.rlCompare header span {
+  margin-right: auto;
+  font: 12px var(--font-mono);
+}
+.rlBoard footer {
+  border-top: 1px solid #34474f;
+  padding-top: 14px;
+  justify-content: space-between;
+  font: 13px var(--font-mono);
+}
+.rlBoard footer strong {
+  font-size: 20px;
+  color: #ffc575;
+}
+.rangeLab summary {
+  margin: 15px 0;
+  cursor: pointer;
+  color: var(--accent-text);
+}
+.rlEdit input {
+  display: block;
+  width: 70px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 6px;
+}
+.rlRow {
+  display: grid;
+  grid-template-columns: 110px 1fr 50px;
+  align-items: center;
+  margin-top: 12px;
+}
+.rlRow b {
+  text-align: right;
+  font: 14px var(--font-mono);
+}
+.rlRow div {
+  height: 9px;
+  background: var(--track);
+  border-radius: 2px;
+}
+.rlCompare small {
+  color: var(--muted);
+  line-height: 1.6;
+}

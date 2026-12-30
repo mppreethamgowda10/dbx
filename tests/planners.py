@@ -29,3 +29,13 @@ for _ in range(100):
                 break
         assert row == [a, b, g, assigned]
 print("100 rail cases passed")
+
+import subprocess, json
+for first in range(1,17):
+    for last in range(first,17):
+        args = [first,last,(first*last)%101,*range(1,17)]
+        trace = json.loads(subprocess.check_output(
+            ['engine/dbx','range'],input=' '.join(map(str,args)),text=True))
+        assert trace['sum']==sum(range(first,last+1))
+        assert sum(trace['tree'][i] for i in trace['path'])==trace['sum']
+print('136 range traces passed')

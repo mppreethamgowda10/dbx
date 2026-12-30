@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DBX / Examination operations</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <strong
+          ><svg width="32" height="30" viewBox="0 0 32 30">
+            <path
+              fill="#ffac52"
+              d="M2 2H16L29 12V18L16 28H2V18H9V22H14L22 15L14 8H9V12H2Z"
+            /></svg
+          >DBX</strong
+        >
+        <nav id="nav"></nav>
+        <a class="tag" href="/#Exam%20recovery">← DBX workbench</a>
+      </div>
+    </header>
+    <main>
+      <div class="heading">
+        <div>
+          <small>EXAMINATIONS &nbsp; / &nbsp; CAMPUS 01</small>
+          <h1 id="title">Recovery workspace</h1>
+        </div>
+        <div class="actions">
+          <select id="slot" aria-label="Exam session">
+            <option value="0">Morning · 09:00 – 11:00</option>
+            <option value="1">Midday · 12:00 – 14:00</option>
+            <option value="2">Afternoon · 15:00 – 17:00</option></select
+          ><button id="export">↓ &nbsp; Export CSV</button>
+        </div>
+      </div>
+      <div id="status" role="status"></div>
+      <div id="view"></div>
+      <footer>
+        DBX &nbsp; / &nbsp; LOCAL SCENARIOS
+        <span>Aggregate planning · Synthetic campus · Distances estimated</span>
+      </footer>
+    </main>
+    <dialog id="files">
+      <div class="head">
+        <h2>Scenario data</h2>
+        <button onclick="this.closest('dialog').close()">Close</button>
+      </div>
+      <div class="pad">
+        <p>
+          Use the current inputs as your template. Keep one row per room, with
+          all three sessions. Closed rooms stay closed when switching sessions.
+        </p>
+        <button onclick="exportInputs()">Download inputs CSV</button>
+        <hr />
+        <p>
+          Loading a CSV replaces the current inputs. Save any scenario you want
+          to keep first.
+        </p>
+        <label
+          >Choose a DBX inputs CSV<input
+            id="source"
+            type="file"
+            accept=".csv,text/csv"
+        /></label>
+        <p class="danger" role="alert" id="problem"></p>
+        <button class="primary" onclick="importInputs()">
+          Load and calculate
+        </button>
+      </div>
+    </dialog>
+    <script src="/app.js"></script>
+  </body>
+</html>

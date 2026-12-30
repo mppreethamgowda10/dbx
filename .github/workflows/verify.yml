@@ -22,3 +22,7 @@ jobs:
           trap 'kill $!' EXIT
           sleep 1
           python tests/browser.py
+          python tests/suite.py
+          cd studio
+          npm run test:wasm
+          npm run test:ui

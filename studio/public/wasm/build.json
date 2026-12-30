@@ -1,0 +1,18 @@
+{
+  "compiler": "Emscripten 7.0.3 / C17",
+  "language": "C",
+  "sourceSha256": "464b81c63b49c47a9a0d896006aeb76be8bca9e159e936131652e999954fb572",
+  "sources": [
+    "c-only/core.c",
+    "c-only/storage.c",
+    "c-only/indexes.c",
+    "c-only/sql.c",
+    "c-only/inspect.c",
+    "c-only/demo.c",
+    "engine/json.c",
+    "engine/bridge.c",
+    "c-only/dbx.h",
+    "engine/json.h",
+    "scripts/build-browser-engine.mjs"
+  ]
+}

@@ -542,3 +542,4 @@ hr {
     white-space: nowrap;
   }
 }
+.bar a.tag{color:white;display:block}@media(max-width:860px){.bar a.tag{order:-1;margin-left:0}}

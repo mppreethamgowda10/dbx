@@ -26,7 +26,11 @@ http
       return;
     }
     let name = url === "/" ? "index.html" : url.slice(1);
-    if (!/^[\w.-]+\.(css|html|js|ttf|txt)$/.test(name))
+    if (
+      !/^(?:studio\/(?:assets\/|wasm\/)?)?[\w.-]+\.(css|html|js|mjs|wasm|woff2|svg|ttf|txt|json)$/.test(
+        name,
+      )
+    )
       return res.status(404).end();
     fs.readFile("public/" + name, (err, data) => {
       if (err) return res.status(404).end();
@@ -37,6 +41,11 @@ http
           js: "text/javascript",
           css: "text/css",
           ttf: "font/ttf",
+          wasm: "application/wasm",
+          mjs: "text/javascript",
+          svg: "image/svg+xml",
+          woff2: "font/woff2",
+          json: "application/json",
         }[name.split(".").pop()] || "text/plain",
       );
       res.end(data);

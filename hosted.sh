@@ -8,3 +8,4 @@ if ! sh build.sh; then
 fi
 chmod +x engine/dbx
 echo ar | engine/dbx search | grep '"mask":76'
+sh studio-build.sh

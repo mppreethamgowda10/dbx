@@ -4,6 +4,25 @@ module.exports = function (req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).end();
   const data = req.body;
+  if (data?.mode === "rail") {
+    if (
+      !Array.isArray(data.values) ||
+      data.values.length > 98 ||
+      !data.values.every((v) => Number.isInteger(v) && v >= 0 && v <= 999)
+    )
+      return res.status(400).end();
+    try {
+      res.setHeader("Content-Type", "application/json");
+      return res.end(
+        execFileSync(process.cwd() + "/engine/dbx", [data.mode], {
+          input: data.values.join(" "),
+          timeout: 3000,
+        }),
+      );
+    } catch (e) {
+      return res.status(e.status === 2 ? 400 : 500).end();
+    }
+  }
   if (
     typeof data?.search === "string" &&
     /^[a-z0-9 ]{0,32}$/.test(data.search)

@@ -1,0 +1,46 @@
+.dbx-use {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dbx-use .panel {
+  margin: 0;
+  min-width: 0;
+}
+.dbx-use code {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.use-actions {
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+.use-actions input {
+  width: 78px;
+  margin-left: 8px;
+}
+.use-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.use-stats h2 {
+  font-size: 26px;
+  margin: 7px 0 0;
+}
+.dbx-use .muted {
+  line-height: 1.7;
+}
+.dbx-use .row {
+  flex-wrap: wrap;
+}
+@media (max-width: 620px) {
+  .use-stats {
+    grid-template-columns: 1fr;
+  }
+  .dbx-use .panel-header {
+    flex-wrap: wrap;
+  }
+}

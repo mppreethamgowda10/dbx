@@ -64,8 +64,13 @@ static int readnum(int high) {
     exit(2);
   return n;
 }
+#include "applications.h"
 #include "search.h"
 int main(int argc, char **argv) {
+  if (argc == 2) {
+    if (!strcmp(argv[1], "rail"))
+      return rail();
+  }
   if (argc == 2 && strcmp(argv[1], "search") == 0) {
     search_rooms();
     return 0;

@@ -4,7 +4,7 @@ with sync_playwright() as p:
  s=b.new_page(viewport={'width':1360,'height':970})
  s.on('pageerror',lambda e:print('ERROR',e))
  s.set_default_timeout(3000)
- s.goto('http://127.0.0.1:3000')
+ s.goto('http://127.0.0.1:3000/exam.html')
  s.wait_for_selector('.room')
  s.fill("#find","ar");s.wait_for_selector("text=3 rooms · C suffix tree");assert s.locator(".register:visible").count()==3;s.fill("#find","");s.wait_for_selector(".register >> nth=0")
  s.screenshot(path='/tmp/main.png',full_page=True)

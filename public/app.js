@@ -391,6 +391,7 @@ $("export").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+if(location.search==="?from=dbx"){try{const imported=JSON.parse(sessionStorage.getItem("dbx.rooms"));if(imported.rows.length===8){rows=imported.rows;mask=imported.mask}}catch{}}
 solve();
 
 function traceView() {

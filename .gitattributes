@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+release/dbx-linux-x64 binary
+*.cmd text eol=crlf

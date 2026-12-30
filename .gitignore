@@ -1,0 +1,10 @@
+engine/dbx
+engine/nexus
+.vercel
+node_modules
+*.exe
+.env*
+__pycache__/
+.venv/
+*.log
+.DS_Store

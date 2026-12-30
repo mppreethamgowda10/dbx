@@ -1,0 +1,5 @@
+{
+  "buildCommand": "sh hosted.sh",
+  "outputDirectory": "public",
+  "functions": { "api/solve.js": { "includeFiles": "engine/dbx" } }
+}

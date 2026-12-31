@@ -87,5 +87,7 @@ static int extract(void) {
   for (int i = 0; i < V; i++)
     if (bucket[i])
       add(&root, bucket[i]);
-  return m->id;
+  int id = m->id;
+  *m = (Node){0}; // Allow reinsertion after extraction.
+  return id;
 }

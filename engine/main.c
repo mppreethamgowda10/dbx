@@ -71,7 +71,8 @@ int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "range")) return range_lab();
   if (argc == 2) {
     if (!strcmp(argv[1], "rail"))
-      return rail();
+      return rail(0);
+    if (!strcmp(argv[1], "coach")) return rail(1);
   }
   if (argc == 2 && strcmp(argv[1], "search") == 0) {
     search_rooms();

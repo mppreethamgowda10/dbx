@@ -127,6 +127,34 @@ async function handle(path: string, input: any = {}) {
     if (!Array.isArray(input.sizes) || !input.sizes.length || input.sizes.length > 3 || input.sizes.some((n: number) => ![1000,10000,20000].includes(n))) throw new Error('Choose C benchmark sizes from 1K, 10K, and 20K.');
     startBenchmarks([...new Set<number>(input.sizes)]); return { job };
   }
+  // The worker queue serializes schema + rows. Only the finished image is durable.
+  if (path === 'plan/create') {
+    const { schema, insert } = input;
+    if (typeof schema !== 'string' || !schema.startsWith('CREATE TABLE ') ||
+        typeof insert !== 'string' || (insert && !insert.startsWith('INSERT INTO ')))
+      throw new Error('Invalid plan statements.');
+    if (call({action:'transactions'}).transactions.length)
+      throw new Error('Finish open transactions before creating a plan table.');
+    const before = files();
+    const entries: HistoryEntry[] = [];
+    try {
+      for (const sql of [schema, insert].filter(Boolean)) {
+        const start = performance.now();
+        const result = call({ action:'query', sql, strategy:'auto' });
+        if (!result.ok) throw new Error(result.error || 'Plan write failed.');
+        entries.push({ id:crypto.randomUUID(), sql, strategy:'auto', timestamp:new Date().toISOString(),
+          ok:true, type:result.type, executionMs:result.executionMs, roundTripMs:performance.now()-start,
+          accessPath:result.accessPath, cacheStatus:result.cacheStatus, rows:result.affectedRows ?? 0 });
+      }
+    } catch (error) {
+      restore(before);
+      throw error;
+    }
+    history = [...entries.reverse(), ...history].slice(0,10000);
+    await persist();
+    trackGrowth();
+    return {ok:true};
+  }
   if (path === 'query') {
     if (typeof input.sql !== 'string' || !input.sql.trim() || new TextEncoder().encode(input.sql).length > 8191) throw new Error('Enter one SQL statement, up to 8191 bytes.');
     const start = performance.now(), result = call({ ...input, action: 'query' }); result.roundTripMs = performance.now() - start;

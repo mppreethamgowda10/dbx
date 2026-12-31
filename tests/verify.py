@@ -60,3 +60,13 @@ for n in range(300):
   rows.append(row)
  check(n%3,n%256,rows)
 print('300 cases passed')
+
+# A room without compatible capacity cannot seat a step-free request.
+# Opening a remote accessible room increases flow even at the cost of moves.
+scenario=[[1,0,2,1,0,0,0,0]]+[[0]*8 for _ in range(7)]
+check(0,0,scenario)
+scenario[7][:2]=[1,1]
+check(0,0,scenario)
+check(0,255,scenario)
+check(0,0,[[0]*8 for _ in range(8)])
+print("Four capacity, accessibility and outage boundaries passed")

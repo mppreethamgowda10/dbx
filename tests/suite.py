@@ -8,6 +8,16 @@ with sync_playwright() as p:
  s.on('pageerror',lambda e:errors.append(str(e)))
  s.on('response',lambda r:print(r.status,r.url) if r.status>=400 else None)
  def nav(name):s.get_by_role("button",name=name,exact=True).first.click()
+ s.add_init_script("""
+ const send = Worker.prototype.postMessage;
+ Worker.prototype.postMessage = function(message, ...args) {
+   if(window.failPlan && message.path === 'plan/create') {
+     window.failPlan=false;
+     message.input.insert = 'INSERT INTO TrainRequests VALUES (1,1,4,3),(1,2,6,2);';
+   }
+   return send.call(this, message,...args);
+ };
+ """)
  s.goto("http://127.0.0.1:3000/")
  try:
   s.wait_for_selector("text=Database overview")
@@ -35,11 +45,22 @@ with sync_playwright() as p:
   for app in ['Train reservations','Exam recovery']:
    if not s.get_by_role("button", name=app, exact=True).count():nav("Applications")
    nav(app)
+   if app=="Train reservations":
+    s.evaluate("window.failPlan=true")
+    nav("Create sample & run")
+    s.get_by_text("Duplicate primary key",exact=False).first.wait_for()
+    s.get_by_role("button", name="Create sample & run",exact=True).wait_for()
+    s.reload()
+    s.locator(".local-card").get_by_text("Engine connected").wait_for()
    nav('Create sample & run')
    s.wait_for_selector('text=Save result table')
    if app=="Train reservations":
     s.locator(".journey-detail select").select_option("6")
     assert s.locator("th.segment-focus").inner_text()=="7 → 8"
+    s.get_by_label("Coaches",exact=True).select_option("2")
+    s.get_by_text("B-8",exact=True).first.wait_for()
+    s.get_by_label("Coaches",exact=True).select_option("1")
+    s.get_by_text("B-8",exact=True).first.wait_for(state="detached")
     nav("New request")
     nav("Apply changes")
     s.get_by_text("Edit #7", exact=True).wait_for()

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "./api";
+import { api, browserMode } from "./api";
 import { Button, ErrorBox, PageHeader, Panel } from "./ui";
 import type { QueryResult, Table } from "./types";
 import "./applications.css";
@@ -54,6 +54,7 @@ type Result = {
   stats: (string | number)[];
   plan: string;
   seatCount: number;
+  coaches: number;
 };
 async function sql(query: string) {
   const response = await api<QueryResult>("query", {
@@ -64,18 +65,28 @@ async function sql(query: string) {
   return response;
 }
 async function create(name: string, cols: string[], records: number[][]) {
-  await sql(
+  const schema =
     "CREATE TABLE " +
+    name +
+    " (ID INT PRIMARY KEY, " +
+    cols
+      .slice(1)
+      .map((col) => col + " INT")
+      .join(", ") +
+    ");";
+  const insert = records.length
+    ? "INSERT INTO " +
       name +
-      " (ID INT PRIMARY KEY, " +
-      cols
-        .slice(1)
-        .map((col) => col + " INT")
-        .join(", ") +
-      ");",
-  );
-  for (const row of records)
-    await sql("INSERT INTO " + name + " VALUES (" + row.join(", ") + ");");
+      " VALUES " +
+      records.map((row) => "(" + row.join(", ") + ")").join(", ") +
+      ";"
+    : "";
+  if (browserMode) {
+    await api("plan/create", { schema, insert });
+    return;
+  }
+  await sql(schema);
+  if (insert) await sql(insert);
 }
 export default function Applications({
   exam,
@@ -104,6 +115,7 @@ export default function Applications({
     "SELECT " + cols.join(", ") + " FROM " + source + " ORDER BY ID;";
   const [result, setResult] = useState<Result | null>(null);
   const [leg, setLeg] = useState(0);
+  const [coaches, setCoaches] = useState(1);
   const [count, setCount] = useState(8);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -114,6 +126,8 @@ export default function Applications({
     date: string;
     rows: number[][];
     seats: number;
+    coaches?: number;
+    starts?: number[];
     time: string;
   };
   const [plans, storePlans] = useState<Plan[]>(() => {
@@ -163,8 +177,8 @@ export default function Applications({
         ["Station ID", "Name"],
         ...stations.map((n, i) => [i + 1, n]),
         [],
-        ["Coach seats"],
-        [r.seatCount],
+        ["Coaches", "Seats per coach"],
+        [r.coaches, r.seatCount],
       );
     const link = document.createElement("a");
     link.href = URL.createObjectURL(
@@ -176,7 +190,12 @@ export default function Applications({
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
-  async function run(draft?: number[][], seats = count, restored?: Plan) {
+  async function run(
+    draft?: number[][],
+    seats = count,
+    restored?: Plan,
+    num = restored?.coaches ?? (restored ? 1 : coaches),
+  ) {
     setBusy(true);
     setError("");
     message("");
@@ -227,6 +246,8 @@ export default function Applications({
         throw Error(
           "Choose 1–24 seats and party sizes. Each trip needs a departure before its arrival, within stations 1–8.",
         );
+      if (!Number.isInteger(num) || num < 1 || num > 4)
+        throw Error("Use one to four coaches.");
       const mask = rows.reduce((m, row, i) => m | (row[5] << i), 0);
       const payload = exam
         ? [
@@ -235,15 +256,31 @@ export default function Applications({
             ...rows.flatMap(([, c, a, d, s]) => [c, a, d, s, 0, 0, 0, 0]),
           ]
         : {
-            mode: "rail",
+            mode: "coach",
             values: [
               seats,
               rows.length,
-              ...rows.flatMap((row) => row.slice(1)),
+              num,
+              ...rows.flatMap((row, i) => {
+                const prior =
+                  draft &&
+                  !restored &&
+                  result &&
+                  result.coaches === num &&
+                  result.seatCount === seats
+                    ? result.output.find((old) =>
+                        row.every((val, k) => old[k] === val),
+                      )
+                    : undefined;
+                return [
+                  ...row.slice(1),
+                  restored?.starts?.[i] ?? prior?.[4] ?? 0,
+                ];
+              }),
             ],
           };
       const data = !rows.length
-        ? { rows: [], map: Array(seats).fill(0), filled: 0, checks: 0 }
+        ? { rows: [], map: Array(seats * num).fill(0), filled: 0, checks: 0 }
         : await (async () => {
             const resp = await fetch("/api/solve", {
               method: "POST",
@@ -276,6 +313,7 @@ export default function Applications({
             (old) => old[0] === r[0] && old[exam ? 3 : 4] !== r[exam ? 3 : 4],
           ),
         );
+        const displaced = changes.filter((r) => !r[4]);
         const promoted = changes.filter(
           (r) =>
             r[4] && result.output.find((old) => old[0] === r[0])?.[4] === 0,
@@ -286,9 +324,13 @@ export default function Applications({
                 " room occupancy changes · " +
                 (data.moves - Number(result.stats[1])) +
                 " change in students moved"
-            : "Reallocated in ID order. " +
+            : "Plan updated. " +
                 changes.length +
                 " existing seat assignments changed." +
+                (displaced.length
+                  ? " Moved to waiting list: " +
+                    displaced.map((r) => "#" + r[0]).join(", ")
+                  : "") +
                 (promoted.length
                   ? " Promoted from waiting list: " +
                     promoted.map((x) => "#" + x[0]).join(", ")
@@ -296,6 +338,7 @@ export default function Applications({
         );
       } else remember([]);
       setCount(seats);
+      setCoaches(num);
       editing(null);
       setSaved("");
       search("");
@@ -310,6 +353,7 @@ export default function Applications({
         output,
         map: data.map || [],
         seatCount: seats,
+        coaches: num,
         plan: read.accessPath,
         detail: exam
           ? data.rounds +
@@ -323,7 +367,7 @@ export default function Applications({
               data.moves,
               data.demand - data.flow,
             ]
-          : [data.filled, output.filter((row) => !row[4]).length, seats],
+          : [data.filled, output.filter((row) => !row[4]).length, seats * num],
       });
     } catch (e) {
       setError(String(e));
@@ -341,11 +385,18 @@ export default function Applications({
       await create(name, out, result.output);
       setSaved(name);
     } catch (e) {
-      setError(String(e) + " · Inspect " + name + " for partial rows.");
+      setError(String(e));
     } finally {
       await refresh();
       setBusy(false);
     }
+  }
+  function seat(n: number) {
+    return (
+      String.fromCharCode(65 + Math.floor((n - 1) / count)) +
+      "-" +
+      (((n - 1) % count) + 1)
+    );
   }
   function matches(row: number[]) {
     return (
@@ -454,6 +505,7 @@ export default function Applications({
                     run([], count, {
                       rows: [],
                       seats: count,
+                      coaches,
                       time: "",
                       name,
                       date,
@@ -473,7 +525,22 @@ export default function Applications({
             )}
             {!exam && (
               <label>
-                Coach seats{" "}
+                Coaches{" "}
+                <select
+                  aria-label="Coaches"
+                  value={coaches}
+                  disabled={busy}
+                  onChange={(e) =>
+                    result
+                      ? run(result.input, count, undefined, +e.target.value)
+                      : setCoaches(+e.target.value)
+                  }
+                >
+                  {[1, 2, 3, 4].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>{" "}
+                · Seats per coach{" "}
                 <select
                   aria-label="Coach seats"
                   value={count}
@@ -541,6 +608,7 @@ export default function Applications({
               onClick={() => {
                 setResult(undo[0]);
                 setCount(undo[0].seatCount);
+                setCoaches(undo[0].coaches);
                 remember(undo.slice(1));
                 editing(null);
                 setSaved("");
@@ -562,6 +630,10 @@ export default function Applications({
                       date,
                       rows: result.input,
                       seats: result.seatCount,
+                      coaches: result.coaches,
+                      starts: exam
+                        ? undefined
+                        : result.output.map((row) => row[4]),
                       time: new Date().toISOString(),
                     },
                     ...plans,
@@ -582,7 +654,7 @@ export default function Applications({
           <div className="use-stats">
             {(exam
               ? ["Seated", "Moved", "Unplaced"]
-              : ["Passengers seated", "Groups waiting", "Seats in coach"]
+              : ["Passengers seated", "Groups waiting", "Total seats"]
             ).map((title, i) => (
               <div className="metric-card" key={title}>
                 <span className="muted">{title}</span>
@@ -686,7 +758,7 @@ export default function Applications({
           ) : (
             <Panel
               title="Reservation desk"
-              sub="One coach per plan. Each change reassigns contiguous seats in request order. Existing seat numbers may change."
+              sub="Cancellation preserves confirmed seats. Waiting groups are reconsidered in ID order. Resizing or reloading the table recalculates all seats."
               action={
                 <Button
                   variant="primary"
@@ -705,7 +777,7 @@ export default function Applications({
                   (n, m) => n + m.toString(2).replaceAll("0", "").length,
                   0,
                 )}{" "}
-                of {7 * count} seat segments occupied
+                of {7 * count * coaches} seat segments occupied
                 {result.output.some((x) => !x[4]) && (
                   <details>
                     <summary>Waiting list analysis</summary>
@@ -716,7 +788,8 @@ export default function Applications({
                         let best = 0,
                           run = 0,
                           free = 0;
-                        for (const mask of result.map) {
+                        for (const [idx, mask] of result.map.entries()) {
+                          if (idx % count === 0) run = 0;
                           if (mask & legs) run = 0;
                           else {
                             free++;
@@ -845,7 +918,7 @@ export default function Applications({
                 </label>
                 <strong>
                   {result.map.filter((mask) => !(mask & (1 << leg))).length} of{" "}
-                  {result.seatCount} seats available
+                  {result.map.length} seats available
                 </strong>
               </div>
               <div className="table-scroll">
@@ -866,7 +939,7 @@ export default function Applications({
                   <tbody>
                     {result.map.map((mask, i) => (
                       <tr key={i}>
-                        <td>{i + 1}</td>
+                        <td>{seat(i + 1)}</td>
                         {stations.slice(1).map((n, j) => (
                           <td
                             className={leg === j ? "segment-focus" : ""}
@@ -953,8 +1026,8 @@ export default function Applications({
                                 : !exam && j === 4
                                   ? n
                                     ? row[3] === 1
-                                      ? n
-                                      : n + "–" + (n + row[3] - 1)
+                                      ? seat(n)
+                                      : seat(n) + " – " + seat(n + row[3] - 1)
                                     : "Waitlisted"
                                   : n}
                           </td>
@@ -975,7 +1048,7 @@ export default function Applications({
                                     confirm(
                                       "Cancel request #" +
                                         row[0] +
-                                        " and reassign seats in ID order?",
+                                        " and reconsider the waiting list?",
                                     )
                                   )
                                     run(
@@ -998,7 +1071,7 @@ export default function Applications({
             <p className="padded muted">
               {exam
                 ? "This is a simulation. Check unplaced requests before assigning rooms."
-                : "A saved FirstSeat of 0 indicates a waitlisted group. This is a simulated coach."}{" "}
+                : "FirstSeat is numbered across coaches starting at 1. Zero indicates a waitlisted group. Save a plan to retain coach dimensions."}{" "}
               Saving creates a separate snapshot and leaves inputs unchanged.
             </p>
           </Panel>

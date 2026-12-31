@@ -4,10 +4,10 @@ module.exports = function (req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).end();
   const data = req.body;
-  if (data?.mode === "rail" || data?.mode === "range") {
+  if (data?.mode === "coach" || data?.mode === "rail" || data?.mode === "range") {
     if (
       !Array.isArray(data.values) ||
-      data.values.length > 98 ||
+      data.values.length > (data.mode === "coach" ? 131 : 98) ||
       !data.values.every((v) => Number.isInteger(v) && v >= 0 && v <= 999)
     )
       return res.status(400).end();

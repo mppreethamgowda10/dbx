@@ -22,6 +22,16 @@ const journeys = [
   [5, 6, 8, 2],
   [6, 3, 5, 2],
 ];
+const halls = [
+  "Ashoka",
+  "Banyan",
+  "Cedar",
+  "Deodar",
+  "Elm",
+  "Fig",
+  "Gulmohar",
+  "Honge",
+];
 const stations = [
   "KSR Bengaluru",
   "Kengeri",
@@ -33,6 +43,10 @@ const stations = [
   "Mysuru",
 ];
 type Result = {
+  routes: number[][];
+  walk: number;
+  missing: number;
+  accessible: number[];
   input: number[][];
   output: number[][];
   map: number[];
@@ -94,17 +108,87 @@ export default function Applications({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
-  async function run() {
+  const key = "dbx.plans." + source;
+  type Plan = {
+    name: string;
+    date: string;
+    rows: number[][];
+    seats: number;
+    time: string;
+  };
+  const [plans, storePlans] = useState<Plan[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [name, label] = useState(
+    exam ? "Morning examination" : "Bengaluru – Mysuru",
+  );
+  const [date, day] = useState("");
+  const [notice, message] = useState("");
+  const [undo, remember] = useState<Result[]>([]);
+  const [filter, search] = useState("");
+  const [wait, waiting] = useState(false);
+  const [edit, editing] = useState<number[] | null>(null);
+  const [next, serial] = useState(1);
+  function keep(items: Plan[]) {
+    try {
+      localStorage.setItem(key, JSON.stringify(items));
+      storePlans(items);
+      return true;
+    } catch {
+      setError("Browser storage is full. Export this plan instead.");
+      return false;
+    }
+  }
+  function exportPlan(r: Result) {
+    const lines: (string | number)[][] = [
+      cols,
+      ...r.input,
+      [],
+      out,
+      ...r.output,
+    ];
+    if (exam)
+      lines.push(
+        [],
+        ["From", "To", "Students", "StepFreeRequired", "Metres"],
+        ...r.routes.map(([a, b, ...rest]) => [halls[a], halls[b], ...rest]),
+      );
+    else
+      lines.push(
+        [],
+        ["Station ID", "Name"],
+        ...stations.map((n, i) => [i + 1, n]),
+        [],
+        ["Coach seats"],
+        [r.seatCount],
+      );
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([lines.map((row) => row.join(",")).join("\r\n")], {
+        type: "text/csv",
+      }),
+    );
+    link.download = source + "-" + (date || "plan") + ".csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  async function run(draft?: number[][], seats = count, restored?: Plan) {
     setBusy(true);
     setError("");
-    setResult(null);
-    setSaved("");
+    message("");
     try {
-      if (!exists) await create(source, cols, exam ? rooms : journeys);
-      const read = await sql(query);
+      if (!draft && !exists)
+        await create(source, cols, exam ? rooms : journeys);
+      const read = draft
+        ? { rows: draft, truncated: false, accessPath: "Scenario" }
+        : await sql(query);
       const rows = read.rows as number[][];
       if (
-        !rows?.length ||
+        (!rows?.length && exam) ||
         read.truncated ||
         rows.length > (exam ? 8 : 32) ||
         rows.some(
@@ -117,7 +201,7 @@ export default function Applications({
       )
         throw Error(
           "Check the input table. Use nonnegative integers and " +
-            (exam ? "exactly eight" : "one to 32") +
+            (exam ? "exactly eight" : "up to 32") +
             " rows.",
         );
       if (
@@ -133,9 +217,9 @@ export default function Applications({
         );
       if (
         !exam &&
-        (count < 1 ||
-          count > 24 ||
-          !Number.isInteger(count) ||
+        (seats < 1 ||
+          seats > 24 ||
+          !Number.isInteger(seats) ||
           rows.some(
             ([, a, b, g]) => a < 1 || a >= b || b > 8 || g < 1 || g > 24,
           ))
@@ -153,19 +237,23 @@ export default function Applications({
         : {
             mode: "rail",
             values: [
-              count,
+              seats,
               rows.length,
               ...rows.flatMap((row) => row.slice(1)),
             ],
           };
-      const resp = await fetch("/api/solve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!resp.ok)
-        throw Error("The native C solver did not accept this request.");
-      const data = await resp.json();
+      const data = !rows.length
+        ? { rows: [], map: Array(seats).fill(0), filled: 0, checks: 0 }
+        : await (async () => {
+            const resp = await fetch("/api/solve", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            if (!resp.ok)
+              throw Error("The native C solver did not accept this request.");
+            return resp.json();
+          })();
       const output = rows.map((row, i) =>
         exam
           ? [
@@ -177,11 +265,51 @@ export default function Applications({
             ]
           : [...row, data.rows[i][3]],
       );
+      if (restored) {
+        label(restored.name);
+        day(restored.date);
+      }
+      if (result && draft && !restored) {
+        remember((prev) => [result, ...prev].slice(0, 20));
+        const changes = output.filter((r, i) =>
+          result.output.some(
+            (old) => old[0] === r[0] && old[exam ? 3 : 4] !== r[exam ? 3 : 4],
+          ),
+        );
+        const promoted = changes.filter(
+          (r) =>
+            r[4] && result.output.find((old) => old[0] === r[0])?.[4] === 0,
+        );
+        message(
+          exam
+            ? changes.length +
+                " room occupancy changes · " +
+                (data.moves - Number(result.stats[1])) +
+                " change in students moved"
+            : "Reallocated in ID order. " +
+                changes.length +
+                " existing seat assignments changed." +
+                (promoted.length
+                  ? " Promoted from waiting list: " +
+                    promoted.map((x) => "#" + x[0]).join(", ")
+                  : ""),
+        );
+      } else remember([]);
+      setCount(seats);
+      editing(null);
+      setSaved("");
+      search("");
+      waiting(false);
+      serial((n) => Math.max(n, ...rows.map((r) => r[0] + 1)));
       setResult({
+        routes: data.routes || [],
+        walk: data.walk || 0,
+        missing: data.miss?.[1] || 0,
+        accessible: data.rooms?.map((r: number[]) => r[1]) || [],
         input: rows,
         output,
         map: data.map || [],
-        seatCount: count,
+        seatCount: seats,
         plan: read.accessPath,
         detail: exam
           ? data.rounds +
@@ -195,7 +323,7 @@ export default function Applications({
               data.moves,
               data.demand - data.flow,
             ]
-          : [data.filled, output.filter((row) => !row[4]).length, count],
+          : [data.filled, output.filter((row) => !row[4]).length, seats],
       });
     } catch (e) {
       setError(String(e));
@@ -219,6 +347,16 @@ export default function Applications({
       setBusy(false);
     }
   }
+  function matches(row: number[]) {
+    return (
+      (!wait || !row[4]) &&
+      (!filter.trim() ||
+        String(row[0]) === filter.trim().replace("#", "") ||
+        [stations[row[1] - 1], stations[row[2] - 1]].some((s) =>
+          s?.toLowerCase().includes(filter.trim().toLowerCase()),
+        ))
+    );
+  }
   function inspect() {
     if (!result) return;
     const rows = result.input.map(([, c, a, d, s]) => [c, a, d, s, 0, 0, 0, 0]);
@@ -237,6 +375,49 @@ export default function Applications({
             : "Allocate adjacent seats and check availability between stations."
         }
       />
+      <div className="print-title">
+        {name} · {date || "Undated simulation"}
+      </div>
+      <div className="plan-strip">
+        <label>
+          {exam ? "Exam session" : "Service"}
+          <input
+            maxLength={64}
+            value={name}
+            onChange={(e) => label(e.target.value)}
+          />
+        </label>
+        <label>
+          Date
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => day(e.target.value)}
+          />
+        </label>
+        <details>
+          <summary>Saved plans ({plans.length})</summary>
+          <p>
+            Private to this browser. Opening a plan recalculates its inputs.
+          </p>
+          {plans.map((p, i) => (
+            <div key={p.time} className="row">
+              <Button disabled={busy} onClick={() => run(p.rows, p.seats, p)}>
+                {p.name} {p.date} · {new Date(p.time).toLocaleString()}
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  if (confirm("Remove this saved plan?"))
+                    keep(plans.filter((_, j) => i !== j));
+                }}
+              >
+                Remove
+              </Button>
+            </div>
+          ))}
+        </details>
+      </div>
       <Panel
         title={exam ? "Room allocation" : "Journey requests"}
         sub={
@@ -245,7 +426,7 @@ export default function Applications({
             : "Create the example table once, then edit its records in Tables."
         }
         action={
-          <Button variant="primary" disabled={busy} onClick={run}>
+          <Button variant="primary" disabled={busy} onClick={() => run()}>
             {busy
               ? "Working…"
               : exists
@@ -255,8 +436,33 @@ export default function Applications({
         }
       >
         <div className="padded">
-          <details className="query-source"><summary>Source table · {source}</summary><code>{query}</code></details>
+          <details className="query-source">
+            <summary>Source table · {source}</summary>
+            <code>{query}</code>
+          </details>
           <div className="row use-actions">
+            {!exam && (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    !result ||
+                    confirm(
+                      "Start an empty coach? Save any plan you need before continuing.",
+                    )
+                  )
+                    run([], count, {
+                      rows: [],
+                      seats: count,
+                      time: "",
+                      name,
+                      date,
+                    });
+                }}
+              >
+                Start empty coach
+              </Button>
+            )}
             {exists && (
               <>
                 <Button disabled={busy} onClick={() => view(source)}>
@@ -268,30 +474,111 @@ export default function Applications({
             {!exam && (
               <label>
                 Coach seats{" "}
-                <input
-                  type="number"
-                  min={1}
-                  max={24}
-                  value={count || ""}
-                  onChange={(e) => {
-                    setCount(+e.target.value);
-                    setResult(null);
-                    setSaved("");
-                  }}
+                <select
+                  aria-label="Coach seats"
+                  value={count}
                   disabled={busy}
-                />
+                  onChange={(e) =>
+                    result
+                      ? run(result.input, +e.target.value)
+                      : setCount(+e.target.value)
+                  }
+                >
+                  {Array.from({ length: 24 }, (_, i) => (
+                    <option key={i} value={i + 1}>
+                      {i + 1}
+                    </option>
+                  ))}
+                </select>
               </label>
             )}
           </div>
-          {exam ? <details className="query-source"><summary>Room and accessibility fields</summary>
-            <p className="muted">Set Closed to 1 to exclude a room. StepFree counts accessible seats. NeedsAccess counts students who require one. Unplaced students are listed against their original room.</p></details> :
-            <ol className="station-line" aria-label="Station sequence">{stations.map((name,i)=><li key={name}><b>{i+1}</b>{name}</li>)}</ol>}
-
+          {exam ? (
+            <details className="query-source">
+              <summary>Room and accessibility fields</summary>
+              <p className="muted">
+                Set Closed to 1 to exclude a room. StepFree counts accessible
+                seats. NeedsAccess counts students who require one. Unplaced
+                students are listed against their original room.
+              </p>
+            </details>
+          ) : (
+            <ol className="station-line" aria-label="Station sequence">
+              {stations.map((name, i) => (
+                <li key={name}>
+                  <b>{i + 1}</b>
+                  {name}
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       </Panel>
       {error && <ErrorBox message={error} />}
       {result && (
         <>
+          <div className="row actionbar">
+            <Button
+              onClick={() =>
+                document
+                  .getElementById("decisions")
+                  ?.scrollIntoView({ block: "start" })
+              }
+            >
+              {exam ? "View room totals" : "Find a booking"}
+            </Button>
+            <Button
+              onClick={() =>
+                document
+                  .getElementById("allocation")
+                  ?.scrollIntoView({ block: "start" })
+              }
+            >
+              {exam ? "View transfers" : "View coach"}
+            </Button>
+            <Button
+              disabled={busy || !undo.length}
+              onClick={() => {
+                setResult(undo[0]);
+                setCount(undo[0].seatCount);
+                remember(undo.slice(1));
+                editing(null);
+                setSaved("");
+                message("Previous allocation restored.");
+                setError("");
+                search("");
+                waiting(false);
+              }}
+            >
+              Undo change
+            </Button>
+            <Button
+              disabled={busy || !name.trim()}
+              onClick={() => {
+                if (
+                  keep([
+                    {
+                      name: name.trim(),
+                      date,
+                      rows: result.input,
+                      seats: result.seatCount,
+                      time: new Date().toISOString(),
+                    },
+                    ...plans,
+                  ])
+                )
+                  message("Plan saved in this browser.");
+              }}
+            >
+              Save plan
+            </Button>
+            <Button onClick={() => exportPlan(result)}>Export CSV</Button>
+            <Button onClick={() => window.print()}>Print report</Button>
+          </div>
+          <div className="plan-note" role="status">
+            {notice ||
+              "Changes apply to this simulation. Save a plan before leaving or reloading the SQL table."}
+          </div>
           <div className="use-stats">
             {(exam
               ? ["Seated", "Moved", "Unplaced"]
@@ -303,14 +590,263 @@ export default function Applications({
               </div>
             ))}
           </div>
+          {exam ? (
+            <>
+              <Panel
+                title="Hall availability"
+                sub="Select a hall to change its capacity or demand. Closing a hall keeps its students in the allocation."
+              >
+                <div className="hall-list">
+                  {result.input.map((row, i) => (
+                    <div key={i}>
+                      <strong>
+                        {row[0]} · {halls[i]}
+                      </strong>
+                      <p>
+                        {row[5]
+                          ? "Closed"
+                          : result.output[i][3] +
+                            " / " +
+                            row[1] +
+                            " seats occupied"}
+                      </p>
+                      <progress value={result.output[i][3]} max={row[1] || 1} />
+                      <p>{result.accessible[i]} seated with access needs</p>
+                      <div className="row">
+                        <Button disabled={busy} onClick={() => editing(row)}>
+                          Edit {halls[i]}
+                        </Button>
+                        <Button
+                          disabled={busy}
+                          onClick={() =>
+                            run(
+                              result.input.map((x) =>
+                                x === row ? [...x.slice(0, 5), 1 - x[5]] : x,
+                              ),
+                            )
+                          }
+                        >
+                          {row[5] ? "Reopen" : "Close"} {halls[i]}
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+              <div id="allocation" />
+              <Panel
+                title="Transfer instructions"
+                sub={
+                  result.walk +
+                  " total person-metres · " +
+                  result.missing +
+                  " unplaced with step-free requirements"
+                }
+              >
+                {Number(result.stats[2]) > 0 && (
+                  <p role="alert" className="plan-note">
+                    Insufficient compatible seats. Reopen a hall or increase
+                    capacity before using this plan.
+                  </p>
+                )}
+                {result.routes.length ? (
+                  <div className="table-scroll">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          {[
+                            "From",
+                            "To",
+                            "Students",
+                            "Seat requirement",
+                            "Distance",
+                          ].map((n) => (
+                            <th key={n}>{n}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {result.routes.map(([a, b, n, k, m], i) => (
+                          <tr key={i}>
+                            <td>{halls[a]}</td>
+                            <td>{halls[b]}</td>
+                            <td>{n}</td>
+                            <td>{k ? "Step-free" : "Standard"}</td>
+                            <td>{m} m</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="padded">No transfers in this allocation.</p>
+                )}
+              </Panel>
+            </>
+          ) : (
+            <Panel
+              title="Reservation desk"
+              sub="One coach per plan. Each change reassigns contiguous seats in request order. Existing seat numbers may change."
+              action={
+                <Button
+                  variant="primary"
+                  disabled={
+                    busy || result.input.length >= 32 || next > 2147483647
+                  }
+                  onClick={() => editing([next, 1, 8, 1])}
+                >
+                  New request
+                </Button>
+              }
+            >
+              <div className="padded">
+                {result.input.length} of 32 requests ·{" "}
+                {result.map.reduce(
+                  (n, m) => n + m.toString(2).replaceAll("0", "").length,
+                  0,
+                )}{" "}
+                of {7 * count} seat segments occupied
+                {result.output.some((x) => !x[4]) && (
+                  <details>
+                    <summary>Waiting list analysis</summary>
+                    {result.output
+                      .filter((x) => !x[4])
+                      .map(([id, a, b, g]) => {
+                        const legs = ((1 << (b - a)) - 1) << (a - 1);
+                        let best = 0,
+                          run = 0,
+                          free = 0;
+                        for (const mask of result.map) {
+                          if (mask & legs) run = 0;
+                          else {
+                            free++;
+                            best = Math.max(best, ++run);
+                          }
+                        }
+                        return (
+                          <p key={id}>
+                            #{id} · {stations[a - 1]} → {stations[b - 1]} · {g}{" "}
+                            requested. {free} available throughout, largest
+                            adjacent block {best}.{" "}
+                            {free >= g
+                              ? "Seats are fragmented."
+                              : "Insufficient through seats."}
+                          </p>
+                        );
+                      })}
+                  </details>
+                )}
+              </div>
+            </Panel>
+          )}
+          {edit && (
+            <dialog
+              open
+              className="plan-dialog"
+              ref={(node) => {
+                if (node && !node.matches(":modal")) {
+                  node.close();
+                  node.showModal();
+                }
+              }}
+              onCancel={() => editing(null)}
+            >
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const found = result.input.some((x) => x[0] === edit[0]);
+                  run(
+                    found
+                      ? result.input.map((x) => (x[0] === edit[0] ? edit : x))
+                      : [...result.input, edit],
+                  );
+                }}
+              >
+                <h2>{exam ? halls[edit[0] - 1] : "Request #" + edit[0]}</h2>
+                {(exam
+                  ? [
+                      "Capacity",
+                      "Step-free seats",
+                      "Students",
+                      "Students requiring step-free access",
+                    ]
+                  : ["Board at", "Leave at", "Group size"]
+                ).map((title, i) => {
+                  const update = (v: number) =>
+                    editing(edit.map((x, j) => (j === i + 1 ? v : x)));
+                  return (
+                    <label key={title}>
+                      {title}
+                      {!exam && i < 2 ? (
+                        <select
+                          value={edit[i + 1]}
+                          onChange={(e) => update(+e.target.value)}
+                        >
+                          {stations.map((name, j) => (
+                            <option
+                              value={j + 1}
+                              key={name}
+                              disabled={i === 0 ? j === 7 : j + 1 <= edit[1]}
+                            >
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          required
+                          type="number"
+                          min={exam ? 0 : 1}
+                          max={exam ? (i % 2 ? edit[i] : 500) : count}
+                          value={Number.isNaN(edit[i + 1]) ? "" : edit[i + 1]}
+                          onChange={(e) => update(e.target.valueAsNumber)}
+                        />
+                      )}
+                    </label>
+                  );
+                })}
+                {!exam && edit[1] >= edit[2] && (
+                  <p>Select an arrival after the departure station.</p>
+                )}
+                <div className="row">
+                  <Button disabled={busy} onClick={() => editing(null)}>
+                    Discard
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={busy || (!exam && edit[1] >= edit[2])}
+                  >
+                    Apply changes
+                  </Button>
+                </div>
+                {error && <p role="alert">{error}</p>}
+              </form>
+            </dialog>
+          )}
           {!exam && (
             <Panel
               title="Coach occupancy"
               sub="Select a journey segment to inspect seat availability."
             >
-              <div className="journey-detail">
-                <label>Journey segment <select value={leg} onChange={e=>setLeg(Number(e.target.value))}>{stations.slice(1).map((name,i)=><option key={name} value={i}>{stations[i]} → {name}</option>)}</select></label>
-                <strong>{result.map.filter(mask=>!(mask & (1<<leg))).length} of {result.seatCount} seats available</strong>
+              <div id="allocation" className="journey-detail">
+                <label>
+                  Journey segment{" "}
+                  <select
+                    value={leg}
+                    onChange={(e) => setLeg(Number(e.target.value))}
+                  >
+                    {stations.slice(1).map((name, i) => (
+                      <option key={name} value={i}>
+                        {stations[i]} → {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <strong>
+                  {result.map.filter((mask) => !(mask & (1 << leg))).length} of{" "}
+                  {result.seatCount} seats available
+                </strong>
               </div>
               <div className="table-scroll">
                 <table className="data-table">
@@ -318,7 +854,10 @@ export default function Applications({
                     <tr>
                       <th>Seat</th>
                       {stations.slice(1).map((n, i) => (
-                        <th className={leg===i?"segment-focus":""} key={n}>
+                        <th
+                          className={leg === i ? "segment-focus" : ""}
+                          key={n}
+                        >
                           {i + 1} → {i + 2}
                         </th>
                       ))}
@@ -329,7 +868,10 @@ export default function Applications({
                       <tr key={i}>
                         <td>{i + 1}</td>
                         {stations.slice(1).map((n, j) => (
-                          <td className={leg===j?"segment-focus":""} key={n}>
+                          <td
+                            className={leg === j ? "segment-focus" : ""}
+                            key={n}
+                          >
                             {mask & (1 << j) ? (
                               <span className="reserved">Booked</span>
                             ) : (
@@ -344,6 +886,7 @@ export default function Applications({
               </div>
             </Panel>
           )}
+          <div id="decisions" className="jump-anchor" />
           <Panel
             title={exam ? "Room occupancy" : "Booking decisions"}
             sub={result.plan + " · " + result.detail}
@@ -360,29 +903,95 @@ export default function Applications({
               </div>
             }
           >
+            {!exam && (
+              <div className="journey-detail">
+                <input
+                  type="search"
+                  placeholder="Request ID or station"
+                  aria-label="Find request"
+                  value={filter}
+                  onChange={(e) => search(e.target.value)}
+                />
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={wait}
+                    onChange={(e) => waiting(e.target.checked)}
+                  />{" "}
+                  Waiting list only
+                </label>
+                <span>{result.output.filter(matches).length} matching</span>
+              </div>
+            )}
             <div className="table-scroll">
               <table className="data-table">
                 <thead>
                   <tr>
                     {out.map((n, i) => (
-                      <th className={leg===i?"segment-focus":""} key={n}>{exam ? n : ["Request","From","To","Group size","Seats"][i]}</th>
+                      <th className={leg === i ? "segment-focus" : ""} key={n}>
+                        {exam
+                          ? i === 0
+                            ? "Hall"
+                            : n
+                          : ["Request", "From", "To", "Group size", "Seats"][i]}
+                      </th>
                     ))}
+                    {!exam && <th>Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {result.output.map((row) => (
-                    <tr key={row[0]}>
-                      {row.map((n, j) => (
-                        <td key={j}>
-                          {!exam && (j===1||j===2) ? stations[n-1] : !exam && j === 4
-                            ? n
-                              ? row[3]===1 ? n : n + "–" + (n + row[3] - 1)
-                              : "Waitlisted"
-                            : n}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
+                  {result.output
+                    .filter((row) => exam || matches(row))
+                    .map((row) => (
+                      <tr key={row[0]}>
+                        {row.map((n, j) => (
+                          <td key={j}>
+                            {!exam && (j === 1 || j === 2)
+                              ? stations[n - 1]
+                              : exam && j === 0
+                                ? halls[n - 1]
+                                : !exam && j === 4
+                                  ? n
+                                    ? row[3] === 1
+                                      ? n
+                                      : n + "–" + (n + row[3] - 1)
+                                    : "Waitlisted"
+                                  : n}
+                          </td>
+                        ))}
+                        {!exam && (
+                          <td>
+                            <div className="row">
+                              <Button
+                                disabled={busy}
+                                onClick={() => editing(row.slice(0, 4))}
+                              >
+                                Edit #{row[0]}
+                              </Button>
+                              <Button
+                                disabled={busy}
+                                onClick={() => {
+                                  if (
+                                    confirm(
+                                      "Cancel request #" +
+                                        row[0] +
+                                        " and reassign seats in ID order?",
+                                    )
+                                  )
+                                    run(
+                                      result.input.filter(
+                                        (x) => x[0] !== row[0],
+                                      ),
+                                    );
+                                }}
+                              >
+                                Cancel #{row[0]}
+                              </Button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>

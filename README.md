@@ -46,3 +46,13 @@ Install Python 3, networkx and Playwright with Chromium. Run npm test from the r
 Open Index lab from Overview. Ask the audience which method wins for IDs 1–14. Replay the C trace to see the three disjoint sums 18 + 45 + 91 = 154. Switch from Read only to Mixed to Write heavy. Prefix sums, the segment tree and the scan win respectively. Ask someone to narrow the interval to one record and explain the new outcome.
 
 The lab runs on 16 editable sample values, separate from saved SQL data. Each trial compares 100 operations on prebuilt structures using aggregate cell accesses. A point increment reads and writes every affected cell. A scan has one cell to update, a tree has five and prefix sums must update the whole affected suffix. These counts do not predict elapsed time. Use Performance for timed benchmarks.
+
+## Working with application plans
+
+Both applications are planning simulations. Choose a session or service label and date. Run from the DBX table or create the sample on first use. Changes in the planner are independent of the input table. Save a named plan before navigating away. Saved plans use localStorage for the current browser and origin. Restoring them reruns the solver. Clearing site data removes them. Save result table writes the numeric output to DBX, while Export CSV includes the input and results. Print report prints the displayed view, including any active filters.
+
+Railway planning supports one coach per plan. Start empty or use sample requests, add or edit a group, inspect station segments and filter the waiting list. Cancellation and resizing rerun first fit in ID order, so existing seats can change. The waiting list shows whether insufficient through seats or fragmentation prevents an assignment. No transport provider is connected.
+
+Examination planning uses eight fixed sites. Edit capacity, demand and access requirements or close and reopen halls. Transfers show group counts, step-free requirements and distances. Unplaced counts refer to the original room. These are group allocations, not individual student assignments. Compare & replay opens the detailed recovery view.
+
+Undo retains up to 20 changes in the open plan. Opening another plan or reloading from the source starts a fresh undo history.

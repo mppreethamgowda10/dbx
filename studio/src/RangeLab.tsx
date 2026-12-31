@@ -114,6 +114,7 @@ export default function RangeLab() {
               >
                 Replay
               </Button>
+              <Button disabled={!step} onClick={()=>{P(false);S(step-1)}}>Previous</Button>
               <Button
                 disabled={step === r.path.length}
                 onClick={() => {
@@ -136,7 +137,7 @@ export default function RangeLab() {
                       <path
                         key={i}
                         d={"M" + pos(i >> 1) + " L" + pos(i)}
-                        stroke="#46545c"
+                        stroke="#879e97"
                       />
                     ),
                 )}
@@ -153,14 +154,14 @@ export default function RangeLab() {
                         width="46"
                         height="32"
                         rx="5"
-                        fill={active ? "#ffc575" : "#192a34"}
-                        stroke={inside ? "#99e4db" : "#46545c"}
+                        fill={active ? "#b45128" : "var(--surface-raised)"}
+                        stroke={inside ? "var(--accent-text)" : "#879e97"}
                       />
-                      <text y="5" fill={active ? "#14232a" : "#eef3ef"}>
+                      <text y="5" fill={active ? "white" : "var(--text)"}>
                         {v}
                       </text>
                       {i >= 16 && (
-                        <text y="45" fill={inside ? "#99e4db" : "#86969d"}>
+                        <text y="45" fill={inside ? "var(--accent-text)" : "var(--muted)"}>
                           {i - 15}
                         </text>
                       )}
@@ -230,7 +231,7 @@ export default function RangeLab() {
                       background:
                         r.cost[i] === Math.min(...r.cost)
                           ? "var(--accent)"
-                          : "#8095ac",
+                          : "#96ada6",
                     }}
                   />
                 </div>
@@ -243,6 +244,10 @@ export default function RangeLab() {
                 .filter((_, i) => r.cost[i] === Math.min(...r.cost))
                 .join(" / ")}
             </p>
+            <div className="decision">
+              {["A scan reads each selected value but updates only one record.", "Prefix sums need only two reads per range. Every update changes all following sums.", "The tree reads only the highlighted groups and updates five nodes per increment."][r.cost.indexOf(Math.min(...r.cost))]}
+              {" "}Compared with the highest cost, this saves <b>{Math.max(...r.cost)-Math.min(...r.cost)} cell accesses</b>.
+            </div>
             <small>
               Each cell read or write counts once. The C engine repeats the
               selected range and interleaves deterministic single-record

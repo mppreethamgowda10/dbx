@@ -17,6 +17,18 @@ export const navigation: { name: Page; icon: typeof Database; group: string }[] 
 ];
 const initialSql = '-- Find a student using the primary-key index\nSELECT * FROM Students WHERE ID = 103;';
 function getPage(): Page { const hash = decodeURIComponent(location.hash.slice(1)); return navigation.find(n => n.name === hash)?.name || 'Overview'; }
+const sections:{title:string,items:Page[],icon:typeof Database}[]=[
+ {title:'Overview',items:['Overview'],icon:LayoutDashboard},
+ {title:'Database',items:['SQL Editor','Tables','Query History'],icon:Database},
+ {title:'Engine',items:['Data Structures','Advanced Lab','Storage'],icon:Box},
+ {title:'Laboratory',items:['Index lab','Performance'],icon:Activity},
+ {title:'Applications',items:['Train reservations','Exam recovery'],icon:GraduationCap},
+ {title:'System',items:['Settings'],icon:Settings2}]
+const tour:[Page,string][]=[
+ ['Index lab','Replay the sum, then switch from Read only to Write heavy. Which method wins?'],
+ ['Data Structures','Inspect the primary key index. Compare a lookup in the B+ tree and the hash table.'],
+ ['Train reservations','Run the sample or your table. Follow one seat across consecutive journeys.'],
+ ['Exam recovery','Run the allocation. Choose Compare & replay to investigate the closed room.']]
 export default function App() {
   const [page, setPage] = useState<Page>(getPage);
   const [data, setData] = useState<OverviewData | null>(null);
@@ -28,7 +40,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [theme, setTheme] = useState(() => localStorage.getItem('dbx.theme') || 'dark');
+  const [theme, setTheme] = useState(() => localStorage.getItem('dbx.v3.theme') || 'light');
   const [reduced, setReduced] = useState(() => localStorage.getItem('dbx.reducedMotion') === 'true');
   const [projectName, setProjectName] = useState(() => localStorage.getItem('dbx.projectName') || 'dbx-workspace');
   const [sql, setSql] = useState(() => localStorage.getItem('dbx.sql') || initialSql);
@@ -39,13 +51,17 @@ export default function App() {
   const sequence = useRef(0);
   const navigate = useCallback((next: Page) => { setPage(next); location.hash = encodeURIComponent(next); setMobileOpen(false); }, []);
   const notify = useCallback((text: string, error = false) => setToast({ text, error }), []);
+  const [group,setGroup]=useState('')
+  const [guide,setGuide]=useState(false)
+  const stage=tour.findIndex(([name])=>name===page)
+  useEffect(()=>{setGroup(sections.find(g=>g.items.includes(page))?.title||'');if(stage<0)setGuide(false)},[page,stage])
   const refresh = useCallback(async () => {
     const request = ++sequence.current;
     try { const [overview, catalog] = await Promise.all([api<OverviewData>('overview'), api<{ tables: Table[] }>('tables')]); if (request !== sequence.current) return; if (!Array.isArray(catalog.tables) || !overview.cache) throw new Error('The C engine returned an invalid response. Reload to restore the saved database.'); setData(overview); setTables(catalog.tables); setOnline(true); setError(''); }
     catch (e) { if (request !== sequence.current) return; setOnline(false); setError((e as Error).message); }
   }, []);
   useEffect(() => { void refresh(); const timer = setInterval(refresh, 15000); return () => clearInterval(timer); }, [refresh]);
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('dbx.theme', theme); }, [theme]);
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('dbx.v3.theme', theme); }, [theme]);
   useEffect(() => { document.documentElement.dataset.reducedMotion = String(reduced); localStorage.setItem('dbx.reducedMotion', String(reduced)); }, [reduced]);
   useEffect(() => { localStorage.setItem('dbx.sql', sql); }, [sql]);
   useEffect(() => { window.scrollTo(0, 0); }, [page]);
@@ -57,19 +73,24 @@ export default function App() {
   return <div className={`app ${collapsed ? 'sidebar-collapsed' : ''}`}>
     {mobileOpen && <div className="mobile-shade" onClick={() => setMobileOpen(false)} />}
     <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`}>
-      <button className="brand" onClick={() => navigate('Overview')} aria-label="DBX overview"><span className="brand-mark"><Database size={23} strokeWidth={2.4} /></span><span className="brand-word">dbx<span className="brand-period">.</span></span><Badge>{browserMode ? 'BROWSER' : hosted ? 'HOSTED' : 'LOCAL'}</Badge></button>
+      <button className="brand" onClick={() => navigate('Overview')} aria-label="DBX overview"><span className="brand-mark"><Database size={23} strokeWidth={2.4} /></span><span className="brand-word">DBX</span><Badge>{browserMode ? 'BROWSER' : hosted ? 'HOSTED' : 'LOCAL'}</Badge></button>
       <button className="workspace-select" onClick={() => navigate('Settings')} title="Project settings"><span className="workspace-avatar">D</span><span className="workspace-info"><strong>{projectName}</strong><small>Personal workspace</small></span><ChevronDown size={14} /></button>
-      <nav aria-label="Main navigation">{navigation.map(({ name, icon: Icon, group }) => <div key={name}>{group && <div className="nav-label">{group}</div>}<button aria-label={name} aria-current={page === name ? 'page' : undefined} title={name} className={`nav-item ${page === name ? 'active' : ''}`} onClick={() => navigate(name)}><Icon size={18} /><span>{name}</span>{name === 'Tables' && tables.length > 0 && <small>{tables.length}</small>}{name === 'SQL Editor' && <kbd>SQL</kbd>}</button></div>)}</nav>
+      <nav aria-label="Main navigation"><div className="nav-label">WORKSPACE</div>
+      {sections.map(({title,items,icon:Icon})=>{
+        const active=items.includes(page), expanded=group===title && items.length>1
+        return <div key={title}><button title={title} aria-label={title} aria-expanded={items.length>1?expanded:undefined} className={'nav-item '+(active?'active':'')} onClick={()=>{if(items.length===1)navigate(items[0]);else{setCollapsed(false);setGroup(expanded&&!collapsed?'':title)}}}><Icon size={18}/><span>{title}</span>{items.length>1&&<span style={{marginLeft:'auto'}}>{expanded?'−':'+'}</span>}</button>
+        {expanded&&items.map(name=><button className={'nav-item sub '+(page===name?'active':'')} key={name} onClick={()=>navigate(name)}>{name}</button>)}</div>
+      })}</nav>
       <div className="sidebar-bottom"><div className="local-card"><span className={`status-dot ${online ? '' : 'offline'}`} /><div><strong>{online ? 'Engine connected' : 'Connecting to engine'}</strong><small>C17 · {browserMode ? 'WebAssembly' : hosted ? 'hosted' : 'localhost'}</small></div></div><div className="sidebar-tools"><button onClick={() => setHelpOpen(true)} title="Quick guide"><CircleHelp size={17} /><span>Quick guide</span></button><button onClick={() => setCollapsed(v => !v)} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}</button></div></div>
     </aside>
     <div className="workspace"><header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-toggle" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={20} /></button><Folder size={16} /><span>{projectName}</span><ChevronRight size={14} /><strong>{page}</strong></div><div className="topbar-actions"><Badge tone={online ? 'green' : 'red'}><span className={`status-dot ${online ? '' : 'offline'}`} />{online ? 'Connected' : 'Offline'}</Badge><span className="topbar-divider" /><button aria-label="Search pages and tables" className="search-trigger" onClick={() => { setSearch(''); setSearchOpen(true); }}><Search size={16} /><span>Search anything…</span><kbd>⌃ K</kbd></button><button className="icon-button" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} title="Toggle theme" aria-label="Toggle theme">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><button className="profile-avatar" onClick={() => navigate('Settings')} title="Project settings">D</button></div></header>
       <main className="main" id="main-content">
-        {browserMode && page === 'Overview' && <div className="browser-notice"><Database size={16}/> C17 · WebAssembly · Your tables and history stay in this browser.</div>}
+        {guide&&stage>=0&&<div className="guided"><b>DEMO　0{stage+1} / 04</b><span>{tour[stage][1]}</span>{stage>0&&<Button onClick={()=>navigate(tour[stage-1][0])}>Back</Button>}<Button onClick={()=>navigate(tour[stage+1]?.[0]||'Overview')}>{stage===3?'Finish':'Next →'}</Button><Button onClick={()=>setGuide(false)}>Exit</Button></div>}
         {page==='Index lab' && <RangeLab/>}
         {(page==='Exam recovery'||page==='Train reservations') && <Applications key={page} exam={page==='Exam recovery'} tables={tables} refresh={refresh} view={name=>{setSelectedTable(name);navigate('Tables')}} editor={openEditor}/>}
         {error && browserMode && <Button onClick={async () => { try { const backup = await api<{backup:unknown}>('backup'); download('dbx-original-backup.json', JSON.stringify(backup.backup,null,2),'application/json'); } catch(e) { notify((e as Error).message,true); } }}>Download original backup</Button>}
-        {error && <ErrorBox message={`Engine connection: ${error}${data ? ' Displayed metrics are from the last successful refresh.' : ''}`} retry={refresh} />}
-        {page === 'Overview' && <Overview data={data} tables={tables} navigate={navigate} openEditor={openEditor} refresh={refresh} loadSample={loadSample} seedBusy={seedBusy} />}
+        {error && <ErrorBox message={`Engine connection: ${error}${data ? ' Displayed metrics are from the last successful refresh.' : ''}`} retry={error.includes('another tab')?()=>location.reload():refresh} />}
+        {page === 'Overview' && <Overview demo={()=>{setGuide(true);navigate("Index lab")}} data={data} tables={tables} navigate={navigate} openEditor={openEditor} refresh={refresh} loadSample={loadSample} seedBusy={seedBusy} />}
         {page === 'SQL Editor' && <Editor sql={sql} setSql={setSql} tables={tables} refresh={refresh} notify={notify} online={online} loadSample={loadSample} seedBusy={seedBusy} />}
         {page === 'Tables' && <Tables tables={tables} selectedTable={selectedTable} setSelectedTable={setSelectedTable} openEditor={openEditor} refresh={refresh} notify={notify} loadSample={loadSample} seedBusy={seedBusy} />}
         {page === 'Data Structures' && <Structures tables={tables} refreshKey={data?.revision || 0} openEditor={openEditor} loadSample={loadSample} seedBusy={seedBusy} />}
@@ -79,7 +100,7 @@ export default function App() {
         {page === 'Storage' && <StoragePage data={data} tables={tables} refresh={refresh} onTable={name => { setSelectedTable(name); navigate('Tables'); }} />}
         {page === 'Settings' && <SettingsPage data={data} theme={theme} setTheme={setTheme} reduced={reduced} setReduced={setReduced} projectName={projectName} saveProject={name => { setProjectName(name); localStorage.setItem('dbx.projectName', name); notify('Project preferences saved.'); }} notify={notify} />}
       </main>
-      <footer className="footer"><span><span className={`status-dot ${online ? '' : 'offline'}`} />{online ? (browserMode ? 'Saved in this browser' : hosted ? 'Engine online' : 'All systems local') : 'Engine unavailable'}</span><span>Built on data structures. Powered by C.<span className="footer-version">DBX v2.1.0</span></span></footer>
+      <footer className="footer"><span><span className={`status-dot ${online ? '' : 'offline'}`} />{online ? (browserMode ? 'Saved in this browser' : hosted ? 'Engine online' : 'All systems local') : 'Engine unavailable'}</span><span>Built on data structures. Powered by C.<span className="footer-version">DBX v3.0</span></span></footer>
     </div>
     {toast && <Toast text={toast.text} error={toast.error} onClose={() => setToast(null)} />}
     {searchOpen && <Modal title="Go to…" onClose={() => setSearchOpen(false)}><div className="command-input"><Search size={18} /><input autoFocus placeholder="Search pages or tables…" value={search} onChange={e => setSearch(e.target.value)} /></div><div className="command-results">{searchResults.map(({ name, icon: Icon }) => <button key={name} onClick={() => { navigate(name); setSearchOpen(false); }}><Icon size={18} /><span>{name}</span><ChevronRight size={15} /></button>)}{tables.filter(t => t.name.toLowerCase().includes(search.toLowerCase())).map(t => <button key={t.name} onClick={() => { setSelectedTable(t.name); navigate('Tables'); setSearchOpen(false); }}><Table2 size={18} /><span>{t.name}</span><Badge>TABLE</Badge></button>)}{!searchResults.length && !tables.some(t => t.name.toLowerCase().includes(search.toLowerCase())) && <p className="muted text-center">No matching pages or tables.</p>}</div><div className="modal-note"><Command size={14} /> Ctrl / ⌘ K to open · Esc to close</div></Modal>}

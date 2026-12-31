@@ -13,6 +13,12 @@ with sync_playwright() as p:
   s.wait_for_selector("text=Database overview")
   s.wait_for_selector(".metric-card")
   s.screenshot(path='/tmp/overview.png')
+  nav("Start demonstration")
+  s.locator(".guided").wait_for()
+  for section in ["Data Structures","Train reservations","Exam recovery"]:
+   s.locator(".guided").get_by_text("Next →").click()
+   s.get_by_role("button",name=section,exact=True).first.wait_for()
+  nav("Finish")
   nav("Index lab")
   for label,winner in [("Mixed","Segment tree"),("Read only","Prefix sums"),("Write heavy","Linear scan")]:
    nav(label)
@@ -25,7 +31,9 @@ with sync_playwright() as p:
   s.get_by_text("1 / 3 nodes",exact=True).wait_for()
   nav("Reset")
   s.screenshot(path="/tmp/indexlab.png")
+  nav("Applications")
   for app in ['Train reservations','Exam recovery']:
+   if not s.get_by_role("button", name=app, exact=True).count():nav("Applications")
    nav(app)
    nav('Create sample & run')
    s.wait_for_selector('text=Save result table')
@@ -38,6 +46,7 @@ with sync_playwright() as p:
    s.wait_for_selector(".editor-workspace table tbody tr")
    s.reload()
    s.wait_for_selector('.cm-editor')
+   if not s.get_by_role("button", name=app, exact=True).count():nav("Applications")
    nav(app)
    nav('Run from table')
    s.wait_for_selector('text=Save result table')

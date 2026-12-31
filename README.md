@@ -1,5 +1,7 @@
 # DBX · C17 database workbench
 
+See the [Part B audit, pseudocode and measurements](audit/README.md) for implementation evidence.
+
 DBX opens on **Database overview**. Use the SQL editor, table browser, index visualizations, Advanced Lab, history, performance measurements and storage inspector independently. The **Applications** section has two separate tools. Neither creates sample records until you choose to run it.
 
 ![Database overview](screenshots/overview.png)
@@ -23,11 +25,11 @@ The original standalone server, C-only program, historical C++ sources, tests, r
 
 ## Applications
 
-Both tools query their own table in ID order. The browser submits numeric planning inputs to /api/solve. Node validates and transports requests to a native C process. Saving creates a separate timestamped SQL table. Rerun after editing input data. Saved snapshots do not track later edits. Multi-row writes can leave partial tables after an error.
+Both tools query their own table in ID order. The browser submits numeric planning inputs to /api/solve. Node validates and transports requests to a native C process. Saving creates a separate timestamped SQL table. Rerun after editing input data. Saved snapshots do not track later edits. The integrated browser uses one IndexedDB write for schema and all rows. The standalone server inserts all rows in one statement after creating the schema.
 
 ### Train reservations
 
-Choose **Create sample & run**. TrainRequests holds ID, BoardAt, LeaveAt and PartySize. Stations 1–8 run from KSR Bengaluru to Mysuru. Change the coach size or edit a trip in Tables, then run again. The C allocator checks occupancy bitmaps across each leg and picks the first available contiguous seat block. A seat can be reused at the stop where a passenger leaves. Inspect the occupancy grid and save the result to Tickets followed by a timestamp. FirstSeat 0 represents a waitlisted group. This simulation supports 1–32 requests and 1–24 seats. It does not issue real tickets or guarantee globally maximal occupancy.
+Choose **Create sample & run**. TrainRequests holds ID, BoardAt, LeaveAt and PartySize. Stations 1–8 run from KSR Bengaluru to Mysuru. Change the coach size or edit a trip in Tables, then run again. The C allocator checks occupancy bitmaps across each leg and picks the first available contiguous seat block. A seat can be reused at the stop where a passenger leaves. Inspect the occupancy grid and save the result to Tickets followed by a timestamp. FirstSeat 0 represents a waitlisted group. This simulation supports 1–32 requests and 1–24 seats per coach. It does not issue real tickets or guarantee globally maximal occupancy.
 
 ![Train reservations](screenshots/Train.png)
 
@@ -51,7 +53,7 @@ The lab runs on 16 editable sample values, separate from saved SQL data. Each tr
 
 Both applications are planning simulations. Choose a session or service label and date. Run from the DBX table or create the sample on first use. Changes in the planner are independent of the input table. Save a named plan before navigating away. Saved plans use localStorage for the current browser and origin. Restoring them reruns the solver. Clearing site data removes them. Save result table writes the numeric output to DBX, while Export CSV includes the input and results. Print report prints the displayed view, including any active filters.
 
-Railway planning supports one coach per plan. Start empty or use sample requests, add or edit a group, inspect station segments and filter the waiting list. Cancellation and resizing rerun first fit in ID order, so existing seats can change. The waiting list shows whether insufficient through seats or fragmentation prevents an assignment. No transport provider is connected.
+Railway planning supports one to four equal-sized coaches per plan. Start empty or use sample requests, add or edit a group, inspect station segments and filter the waiting list. Cancellation keeps confirmed seats and refills gaps in request order. Changing coach dimensions or reloading the source replans all requests. The waiting list shows whether insufficient through seats or fragmentation prevents an assignment. No transport provider is connected.
 
 Examination planning uses eight fixed sites. Edit capacity, demand and access requirements or close and reopen halls. Transfers show group counts, step-free requirements and distances. Unplaced counts refer to the original room. These are group allocations, not individual student assignments. Compare & replay opens the detailed recovery view.
 

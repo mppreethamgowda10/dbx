@@ -1,0 +1,18 @@
+Heap: 6800 pops, 11393 cuts
+Bloom: 334/10000 absent keys passed, zero false results, 356 collisions
+9216 deletions checked against scan; tree, skip list, hash, trie passed
+TEST SQL, B+ splits, skip list, trie, heap and atomic errors ... PASS
+TEST JOIN correctness, predicate pushdown and cost-based choice ... PASS
+TEST MVCC snapshots, conflicts, statement rollback and vacuum ... PASS
+TEST Result LRU invalidation and eviction ... PASS
+TEST Page buffer, CRC, file lock and WAL replay ... PASS
+TEST Real child-process crashes at WAL durability boundaries ... PASS
+TEST Schema, types, NULLs and resource limits ... PASS
+
+795 assertions | 0 failures
+100 rail cases passed
+136 range traces passed
+Rail cancellation, overlap and reuse passed
+100 protected multi-coach cancellations and conflict boundaries passed
+300 cases passed
+Four capacity, accessibility and outage boundaries passed

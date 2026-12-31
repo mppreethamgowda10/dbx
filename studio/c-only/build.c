@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
                          "-O2",       "-Wall",
                          "-Wextra",   "-Wpedantic",
                          "-Werror",   "core.c",
-                         "storage.c", "indexes.c",
+                         "storage.c", "mutable.c",
                          "sql.c",     "inspect.c",
                          "demo.c",    test_only ? "tests.c" : "main.c",
                          "-o",        test_only ? tests : cli,
@@ -79,7 +79,7 @@ int main(int argc, char **argv) {
   if (!test_only) {
     const char *guiargs[] = {
         compiler,     "-std=c17",  "-O2",     "-Wall",     "-Wextra",
-        "-Wpedantic", "-Werror",   "core.c",  "storage.c", "indexes.c",
+        "-Wpedantic", "-Werror",   "core.c",  "storage.c", "mutable.c",
         "sql.c",      "inspect.c", "demo.c",  "gui.c",     "-mwindows",
         "-municode",  "-luser32",  "-lgdi32", "-o",        "build/dbx-gui.exe",
         NULL};

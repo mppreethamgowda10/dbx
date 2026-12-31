@@ -7,8 +7,8 @@ const windows = process.platform === 'win32';
 const portable = existsSync(path.join(root, '.tools')) ? readdirSync(path.join(root, '.tools')).find(n => n.startsWith('llvm-mingw-') && !n.endsWith('.zip')) : null;
 const compiler = process.env.CC || (portable ? path.join(root, '.tools', portable, 'bin', 'clang.exe') : 'gcc');
 const target = path.join(root, 'build', windows ? 'dbx.exe' : 'dbx');
-const sourceNames = ['c-only/core.c', 'c-only/storage.c', 'c-only/indexes.c', 'c-only/sql.c', 'c-only/inspect.c', 'c-only/demo.c', 'engine/json.c', 'engine/bridge.c'];
-const sources = [...sourceNames, 'c-only/dbx.h', 'engine/json.h', 'scripts/build-engine.mjs'].map(p => path.join(root, p));
+const sourceNames = ['c-only/core.c', 'c-only/storage.c', 'c-only/mutable.c', 'c-only/sql.c', 'c-only/inspect.c', 'c-only/demo.c', 'engine/json.c', 'engine/bridge.c'];
+const sources = [...sourceNames, 'c-only/indexes.c', 'c-only/mutable.h', 'c-only/dbx.h', 'engine/json.h', 'scripts/build-engine.mjs'].map(p => path.join(root, p));
 if (existsSync(target) && sources.every(source => statSync(source).mtimeMs <= statSync(target).mtimeMs)) {
   console.log('DBX C17 engine is up to date.');
   process.exit(0);

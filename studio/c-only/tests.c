@@ -277,6 +277,17 @@ static int test_cache(void) {
     CHECK(good(e, 0, sql));
   }
   CHECK(e->cache_evictions >= 6);
+  // IDs 6..29 occupy the 24 slots. Touch 6, then evict 7, not 6.
+  dbx_execute(e, 0, "SELECT * FROM Students LIMIT 1; -- unique 6", "auto", &a);
+  CHECK(a.ok && a.cache_hit);
+  dbx_result_free(&a);
+  CHECK(good(e, 0, "SELECT * FROM Students LIMIT 1; -- unique 30"));
+  dbx_execute(e, 0, "SELECT * FROM Students LIMIT 1; -- unique 6", "auto", &a);
+  CHECK(a.ok && a.cache_hit);
+  dbx_result_free(&a);
+  dbx_execute(e, 0, "SELECT * FROM Students LIMIT 1; -- unique 7", "auto", &a);
+  CHECK(a.ok && !a.cache_hit);
+  dbx_result_free(&a);
   int tx = dbx_begin(e);
   dbx_execute(e, tx, "SELECT * FROM Students WHERE ID=103;", "auto", &a);
   CHECK(!a.cache_hit);
@@ -356,7 +367,7 @@ static int test_pages_recovery(void) {
   return 1;
 }
 static int run_crash(const char *dir, int point) {
-  char mode[8];
+  char mode[16];
   snprintf(mode, sizeof mode, "%d", point);
 #ifdef _WIN32
   char command[2048];

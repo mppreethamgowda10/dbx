@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "./api";
-import { Badge, Button, ErrorBox, PageHeader, Panel } from "./ui";
+import { Button, ErrorBox, PageHeader, Panel } from "./ui";
 import type { QueryResult, Table } from "./types";
 import "./applications.css";
 
@@ -89,6 +89,7 @@ export default function Applications({
   const query =
     "SELECT " + cols.join(", ") + " FROM " + source + " ORDER BY ID;";
   const [result, setResult] = useState<Result | null>(null);
+  const [leg, setLeg] = useState(0);
   const [count, setCount] = useState(8);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -228,19 +229,19 @@ export default function Applications({
   return (
     <div className="page-enter dbx-use">
       <PageHeader
-        eyebrow="APPLICATIONS / DBX SQL"
+        eyebrow="APPLICATIONS / SIMULATION"
         title={exam ? "Exam recovery" : "Train reservations"}
         description={
           exam
             ? "Reassign seats after a room closure using minimum-cost flow."
-            : "Allocate adjacent seats across journey segments using bitmaps."
+            : "Allocate adjacent seats and check availability between stations."
         }
       />
       <Panel
-        title={source}
+        title={exam ? "Room allocation" : "Journey requests"}
         sub={
           exists
-            ? "Reads current records in ID order"
+            ? "Records are processed in ascending ID order."
             : "Create the example table once, then edit its records in Tables."
         }
         action={
@@ -254,7 +255,7 @@ export default function Applications({
         }
       >
         <div className="padded">
-          <code>{query}</code>
+          <details className="query-source"><summary>Source table · {source}</summary><code>{query}</code></details>
           <div className="row use-actions">
             {exists && (
               <>
@@ -282,11 +283,10 @@ export default function Applications({
               </label>
             )}
           </div>
-          <p className="muted">
-            {exam
-              ? "Closed = 1 disables a room. StepFree counts compatible seats. NeedsAccess counts requests that require them. Unplaced is counted by original room."
-              : stations.map((s, i) => i + 1 + " " + s).join("  ·  ")}
-          </p>
+          {exam ? <details className="query-source"><summary>Room and accessibility fields</summary>
+            <p className="muted">Set Closed to 1 to exclude a room. StepFree counts accessible seats. NeedsAccess counts students who require one. Unplaced students are listed against their original room.</p></details> :
+            <ol className="station-line" aria-label="Station sequence">{stations.map((name,i)=><li key={name}><b>{i+1}</b>{name}</li>)}</ol>}
+
         </div>
       </Panel>
       {error && <ErrorBox message={error} />}
@@ -306,15 +306,19 @@ export default function Applications({
           {!exam && (
             <Panel
               title="Coach occupancy"
-              sub="Filled cells show occupied legs. Seats become available again at the arrival station."
+              sub="Select a journey segment to inspect seat availability."
             >
+              <div className="journey-detail">
+                <label>Journey segment <select value={leg} onChange={e=>setLeg(Number(e.target.value))}>{stations.slice(1).map((name,i)=><option key={name} value={i}>{stations[i]} → {name}</option>)}</select></label>
+                <strong>{result.map.filter(mask=>!(mask & (1<<leg))).length} of {result.seatCount} seats available</strong>
+              </div>
               <div className="table-scroll">
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>Seat</th>
                       {stations.slice(1).map((n, i) => (
-                        <th key={n}>
+                        <th className={leg===i?"segment-focus":""} key={n}>
                           {i + 1} → {i + 2}
                         </th>
                       ))}
@@ -325,9 +329,9 @@ export default function Applications({
                       <tr key={i}>
                         <td>{i + 1}</td>
                         {stations.slice(1).map((n, j) => (
-                          <td key={n}>
+                          <td className={leg===j?"segment-focus":""} key={n}>
                             {mask & (1 << j) ? (
-                              <Badge tone="green">Booked</Badge>
+                              <span className="reserved">Booked</span>
                             ) : (
                               "Free"
                             )}
@@ -361,7 +365,7 @@ export default function Applications({
                 <thead>
                   <tr>
                     {out.map((n, i) => (
-                      <th key={n}>{!exam && i === 4 ? "Seats" : n}</th>
+                      <th className={leg===i?"segment-focus":""} key={n}>{exam ? n : ["Request","From","To","Group size","Seats"][i]}</th>
                     ))}
                   </tr>
                 </thead>
@@ -370,9 +374,9 @@ export default function Applications({
                     <tr key={row[0]}>
                       {row.map((n, j) => (
                         <td key={j}>
-                          {!exam && j === 4
+                          {!exam && (j===1||j===2) ? stations[n-1] : !exam && j === 4
                             ? n
-                              ? n + "–" + (n + row[3] - 1)
+                              ? row[3]===1 ? n : n + "–" + (n + row[3] - 1)
                               : "Waitlisted"
                             : n}
                         </td>

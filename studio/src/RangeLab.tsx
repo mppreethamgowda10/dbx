@@ -59,7 +59,7 @@ export default function RangeLab() {
     <section className="rangeLab">
       <PageHeader
         eyebrow="ENGINE LAB / C17"
-        title="Which index wins?"
+        title="Index performance"
         description="Find the sum across a range of records. Change the workload and see when maintaining an index costs more than scanning."
         actions={
           <Button

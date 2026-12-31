@@ -37,6 +37,14 @@ with sync_playwright() as p:
    nav(app)
    nav('Create sample & run')
    s.wait_for_selector('text=Save result table')
+   if app=="Train reservations":
+    s.locator(".journey-detail select").select_option("6")
+    assert s.locator("th.segment-focus").inner_text()=="7 → 8"
+   s.set_viewport_size({"width":390,"height":844})
+   s.wait_for_timeout(350)
+   assert s.evaluate("document.documentElement.scrollWidth") <= 390
+   s.screenshot(path="/tmp/m"+app.split()[0]+".png")
+   s.set_viewport_size({"width":1420,"height":1020})
    s.screenshot(path='/tmp/'+app.split()[0]+'.png',full_page=True)
    nav('Save result table')
    s.wait_for_selector('text=View saved table')

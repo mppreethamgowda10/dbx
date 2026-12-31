@@ -49,6 +49,7 @@ static void search_rooms(void) {
     for (const char *p = labels[i]; *p; p++)
       add_suffix(b, p, (int)strlen(p), 1 << i);
   int ch, depth = 0, visits = 0;
+  Branch *trace[256]; int matched[256] = {0};
   while ((ch = getchar()) != EOF) {
     if (ch == '\n')
       break;
@@ -59,13 +60,15 @@ static void search_rooms(void) {
         b = b->next;
       if (!b)
         break;
-      visits++;
+      trace[visits++] = b;
     }
     if (b->text[depth++] != ch) {
       b = NULL;
       break;
     }
+    if (visits) matched[visits-1] = depth;
   }
-  printf("{\"mask\":%d,\"nodes\":%d,\"edges\":%d}\n", b ? b->matches : 0,
-         allocated, visits);
+  printf("{\"mask\":%d,\"nodes\":%d,\"edges\":%d,\"trace\":[", b ? b->matches : 0, allocated, visits);
+  for(int i=0;i<visits;i++) printf("%s{\"edge\":\"%.*s\",\"matched\":%d,\"mask\":%d}",i?",":"",trace[i]->length,trace[i]->text,matched[i],trace[i]->matches);
+  printf("]}\n");
 }

@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'react';
+import { Button, ErrorBox, PageHeader, Panel } from './ui';
+import type { Page } from './types';
+import './demonstration.css';
+
+const source = 'https://github.com/mppreethamgowda10/dbx/blob/main/';
+const labs = [
+ {name:'Fibonacci heap', use:'Exam recovery · minimum-cost flow', file:'engine/heap.h', fn:'decrease(), extract(), cut()', complexity:'Amortized O(1) decrease-key; O(V) extraction in this implementation.', columns:['Vertex','Key','Parent','Degree','Mark','Minimum'], code:'decrease(v, dist[v]);\nint u = extract();', why:'Watch insertions, consolidation, the first child loss marking its parent, then a cascading cut. The actual heap returns the next lowest-distance graph vertex.'},
+ {name:'Red-black interval tree',use:'Exam recovery · hall closures',file:'engine/schedule.h',fn:'reserve(), insert(), overlap()',complexity:'O(log n) balanced insertion and overlap search.',columns:['Node','Start','End','Subtree max','Red (1)','Parent'],code:'if (s < t->end && e > t->start)\n    return 1;\nt = t->l && t->l->max > s ? t->l : t->r;',why:'Insert half-open closure intervals in increasing order. Rotations and colour flips preserve balance. The maximum endpoint prunes the overlap search.'},
+ {name:'Persistent segment tree',use:'Exam recovery · capacity snapshots',file:'engine/schedule.h',fn:'update()',complexity:'O(log n) time and new nodes per point update.',columns:['Node','First room','Last room','Sum','Left child','Right child'],code:'int n = ++nseg;\nseg[n] = seg[old];\n// Recurse on one child; share the other.\nseg[n].sum = seg[seg[n].left].sum + seg[seg[n].right].sum;',why:'Change one room’s available capacity. Only its root-to-leaf path receives new node IDs. Read the original root again to prove that it is unchanged.'},
+ {name:'Skip list',use:'Exam recovery · demand events',file:'engine/schedule.h',fn:'insert_event(), seek(), event_total()',complexity:'Expected O(log n) for a scalable randomized list; bounded levels here, O(n) worst case.',columns:['Level','Key','Demand','Next key'],code:'while (p->next[l] && p->next[l]->key < key)\n    p = p->next[l];',why:'Insert demand events. See the sorted bottom list and sparse higher levels. Session totals traverse only the corresponding key interval.'},
+ {name:'Generalized suffix tree',use:'Exam recovery · substring room search',file:'engine/search.h',fn:'add_suffix(), search_rooms()',complexity:'Search follows compressed edges; bounded room labels and explicit suffix insertion.',columns:['Room','Matches query'],code:'for (const char *p = labels[i]; *p; p++)\n    add_suffix(b, p, (int)strlen(p), 1 << i);',why:'Search for a substring such as ar. Every suffix of each room label is inserted into a compressed tree, so a match can start anywhere. The C result contains a matching-room bitmask.'},
+ {name:'Seat occupancy bitmap',use:'Train reservations · contiguous first fit',file:'engine/applications.h',fn:'rail()',complexity:'O(1) overlap check for seven legs; O(requests × seats) allocation.',columns:['Seat','Leg 1','Leg 2','Leg 3','Leg 4','Leg 5','Leg 6','Leg 7'],code:'p->legs = ((1u << (p->b - p->a)) - 1) << (p->a - 1);\nrun = (busy[j] & p.legs) ? 0 : run + 1;\nbusy[k] |= p.legs;',why:'Replay the C allocator after each arrival. Adjacent passengers can share seats at different times. Cancel request 2 to free a compatible contiguous block.'}
+];
+type Step={label:string;stats:string;rows:number[][]};
+const halls=['Ashoka','Banyan','Cedar','Deodar','Elm','Fig','Gulmohar','Honge'];
+const trips=[[1,4,3],[2,6,2],[4,8,3],[1,3,4],[6,8,2],[3,5,2]];
+async function request(body:object){const res=await fetch('/api/solve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!res.ok)throw Error('Native engine returned '+res.status);return res.json();}
+function Diagram({mode,rows}:{mode:number;rows:number[][]}){
+ if(mode===3)return <div className="ds-levels">{[4,3,2,1,0].map(l=><div key={l}><strong>L{l}</strong>{rows.filter(r=>r[0]===l).map(r=><span className="ds-node" key={r[1]} title={'Demand '+r[2]}>{r[1]} <small>→</small></span>)}<span>END</span></div>)}</div>;
+ if(mode===5)return <div className="ds-bitmap">{rows.map(r=><div key={r[0]}><strong>A{r[0]}</strong>{r.slice(1).map((b,i)=><span key={i} className={b?'on':''} title={'Leg '+(i+1)+(b?' occupied':' free')}>{b}</span>)}</div>)}</div>;
+ if(mode===4)return <div className="ds-roomlist">{rows.map(r=><span key={r[0]} className={r[1]?'match':''}>{halls[r[0]]} {r[1]?'✓':''}</span>)}</div>;
+ const id=(r:number[])=>r[0], parent=(r:number[])=>mode===0?r[2]:mode===1?r[5]:-1;
+ const children=(r:number[])=>mode===2?rows.filter(x=>r[4]===id(x)||r[5]===id(x)):rows.filter(x=>parent(x)===id(r));
+ const roots=mode===2?rows.filter(r=>!rows.some(x=>x[4]===id(r)||x[5]===id(r))):rows.filter(r=>parent(r)<0);
+ function branch(r:number[],depth=0):React.ReactNode{return <div key={id(r)} className="ds-branch"><div className={'ds-node '+(mode===0&&r[5]?'minimum':mode===1&&r[4]?'red':'')}><b>{mode===0?r[1]:mode===1?'['+r[1]+','+r[2]+')':r[3]}</b><small>{mode===0?'v'+r[0]+(r[4]?' · marked':''):mode===1?'max '+r[3]:'node '+r[0]+' · '+r[1]+'–'+r[2]}</small></div>{depth<10&&children(r).length>0&&<div className="ds-children">{children(r).map(x=>branch(x,depth+1))}</div>}</div>}
+ return <div className="ds-forest">{roots.map(r=>branch(r))}</div>;
+}
+export default function Demonstration({navigate}:{navigate:(page:Page)=>void}){
+ const [mode,M]=useState(0),[steps,S]=useState<Step[]>([]),[step,I]=useState(0),[busy,B]=useState(false),[error,E]=useState(''),[play,P]=useState(false),[a,A]=useState(5),[b,Q]=useState(6),[room,R]=useState(3),[capacity,C]=useState(42),[session,T]=useState(1),[search,F]=useState('ar');
+ const lab=labs[mode], current=steps[step];
+ useEffect(()=>{let live=true;P(false);S([]);I(0);B(true);E('');
+ async function run(){
+  if(mode<4){const values=mode===1?[1,a,b]:mode===2?[2,room-1,capacity]:mode===3?[3,session-1,0]:[0,0,0];return (await request({mode:'demo',values})).steps as Step[];}
+  if(mode===4){const r=await request({search});return [...(r.trace || []).map((t:{edge:string;matched:number;mask:number})=>({label:'Follow compressed edge “'+t.edge+'”',stats:t.matched+' characters matched on this edge | candidate mask '+t.mask,rows:halls.map((_,i)=>[i,(t.mask>>i)&1])})),{label:'Final substring result for “'+search+'”',stats:'C mask '+r.mask+' | '+r.nodes+' tree nodes | '+r.edges+' edges visited',rows:halls.map((_,i)=>[i,(r.mask>>i)&1])}];}
+  const result:Step[]=[];let previous:any;
+  for(let n=1;n<=trips.length;n++){const r=await request({mode:'coach',values:[8,n,1,...trips.slice(0,n).flatMap(t=>[...t,0])]});previous=r;result.push({label:'Process booking '+n,stats:r.filled+' passenger journeys seated | '+r.checks+' seat checks | booking '+n+(r.rows[n-1][3]?' starts at A'+r.rows[n-1][3]:' waits'),rows:r.map.map((mask:number,i:number)=>[i+1,...Array.from({length:7},(_,j)=>(mask>>j)&1)])});}
+  const survivors=trips.map((t,i)=>[...t,previous.rows[i][3]]).filter((_,i)=>i!==1);const r=await request({mode:'coach',values:[8,survivors.length,1,...survivors.flat()]});
+  result.push({label:'Cancel booking 2; protect other reservations',stats:r.filled+' passenger journeys seated | '+r.checks+' seat checks | booking 4 '+(r.rows[2][3]?'starts at A'+r.rows[2][3]:'waits'),rows:r.map.map((mask:number,i:number)=>[i+1,...Array.from({length:7},(_,j)=>(mask>>j)&1)])});return result;
+ }
+ run().then(x=>{if(live){S(x);B(false);}}).catch(e=>{if(live){E(e.message);B(false);}});return()=>{live=false;};
+ },[mode,a,b,room,capacity,session,search]);
+ useEffect(()=>{if(!play)return;if(step>=steps.length-1){P(false);return;}const id=setTimeout(()=>I(i=>i+1),900);return()=>clearTimeout(id);},[play,step,steps.length]);
+ return <section className="ds-demo"><PageHeader eyebrow="ENGINE LAB / LIVE C17" title="Data structure demonstrations" description="Replay real C operations, inspect the changing structure and connect the implementation to its application."/>
+ <div className="ds-tabs">{labs.map((x,i)=><button key={x.name} className={mode===i?'selected':''} onClick={()=>M(i)}>{x.name}<small>{x.use.split(' · ')[0]}</small></button>)}</div>
+ <Panel title={lab.name} sub={lab.use}><p>{lab.why}</p>
+ <div className="ds-inputs">
+ {mode===1&&<><label>Query start <input type="number" min={0} max={23} value={a} onChange={e=>{const x=Math.max(0,Math.min(23,Number(e.target.value)));A(x);if(b<=x)Q(x+1)}}/></label><label>Query end <input type="number" min={a+1} max={24} value={b} onChange={e=>Q(Math.max(a+1,Math.min(24,Number(e.target.value))))}/></label></>}
+ {mode===2&&<><label>Room <select value={room} onChange={e=>R(+e.target.value)}>{halls.map((h,i)=><option key={h} value={i+1}>{h}</option>)}</select></label><label>New capacity <input type="number" min={0} max={500} value={capacity} onChange={e=>C(Math.max(0,Math.min(500,Number(e.target.value))))}/></label></>}
+ {mode===3&&<label>Session <select value={session} onChange={e=>T(+e.target.value)}>{[1,2,3].map(i=><option key={i}>{i}</option>)}</select></label>}
+ {mode===4&&<label>Substring <input maxLength={32} value={search} onChange={e=>F(e.target.value.toLowerCase().replace(/[^a-z0-9 ]/g,''))}/></label>}
+ </div>{busy&&<p role="status">Running native C…</p>}{error&&<ErrorBox message={error}/>}
+ {current&&<><div className="ds-controls"><Button onClick={()=>{P(false);I(0)}}>Reset</Button><Button onClick={()=>{P(false);I(i=>i-1)}} disabled={step===0}>Previous</Button><Button variant="primary" onClick={()=>{P(false);I(i=>i+1)}} disabled={step===steps.length-1}>Next step</Button><Button onClick={()=>{if(step===steps.length-1)I(0);P(!play)}} disabled={steps.length<2}>{play?'Pause':'Play'}</Button><span>Step {step+1} of {steps.length}</span></div><input aria-label="Replay step" className="ds-slider" type="range" min={0} max={steps.length-1} value={step} onChange={e=>{P(false);I(+e.target.value)}}/><h3 aria-live="polite">{current.label}</h3><p className="ds-stats">{current.stats}</p><Diagram mode={mode} rows={current.rows}/><details><summary>Inspect actual C node data</summary><div className="ds-table"><table><thead><tr>{lab.columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{current.rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{mode===4&&j===0?halls[v]:v===-1&&mode!==0?'—':v}</td>)}</tr>)}</tbody></table></div></details></>}
+ </Panel><Panel title="Explain the implementation" sub={lab.complexity}><pre className="ds-code">{lab.code}</pre><p><a href={source+lab.file} target="_blank" rel="noreferrer">{lab.file} ↗</a> · {lab.fn}</p><Button onClick={()=>navigate(mode===5?'Train reservations':'Exam recovery')}>Open related application</Button></Panel>
+ <Panel title="Database and algorithm demonstrations" sub="Continue with the existing C-powered workbench and application comparators."><div className="ds-links"><Button onClick={()=>navigate('Data Structures')}>B+ tree · Hash · Trie · Skip list · Bloom · Heap · LRU</Button><Button onClick={()=>navigate('Index lab')}>Segment tree · Prefix sums · Scan</Button><Button onClick={()=>navigate('Exam recovery')}>Flow graph · Compare & replay</Button><Button onClick={()=>navigate('Performance')}>Measured database performance</Button></div></Panel></section>;
+}

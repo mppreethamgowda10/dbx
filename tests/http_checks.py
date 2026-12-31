@@ -30,6 +30,18 @@ try:
         request(invalid, 400)
     assert request({"search":"ar"})["mask"] == 76
     assert request({"search":"zz"})["mask"] == 0
+    assert request({"search":"ar"})["trace"]
+    heap = request({"mode":"demo","values":[0,0,0]})["steps"]
+    assert "Cuts 3" in heap[-1]["stats"]
+    interval = request({"mode":"demo","values":[1,5,6]})["steps"]
+    assert "blocked" in interval[-1]["stats"]
+    persistent = request({"mode":"demo","values":[2,3,42]})["steps"]
+    assert persistent[0]["rows"] == persistent[-1]["rows"]
+    assert persistent[0]["rows"][0][3] == 108
+    assert persistent[1]["rows"][0][3] == 137
+    assert len(request({"mode":"demo","values":[3,1,0]})["steps"]) == 24
+    request({"mode":"demo","values":[1,6,5]},400)
+    request({"mode":"demo","values":[2,8,10]},400)
     swap = request([0,0,1,1,1,0,0,0,0,0,1,0,1,1,0,0,0,0]+[0]*48)
     assert [m["flow"] for m in swap["comparison"]] == [1,1,2]
     assert swap["moves"] == 2

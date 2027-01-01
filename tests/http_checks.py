@@ -44,6 +44,15 @@ try:
     request({"mode":"demo","values":[2,8,10]},400)
     swap = request([0,0,1,1,1,0,0,0,0,0,1,0,1,1,0,0,0,0]+[0]*48)
     assert [m["flow"] for m in swap["comparison"]] == [1,1,2]
+    assert swap["comparison"][2]["assignments"] == [[0,2,1,110],[3,1,1,110]]
+    for scenario in (swap, request([0,255]+[500,500]*32),
+                     request([0,2]+[60,6,50,3,0,0,0,0]*8)):
+        for method in scenario["comparison"]:
+            edges = method["assignments"]
+            assert all(a%2 <= b%2 and n > 0 for a,b,n,d in edges)
+            assert sum(n for a,b,n,d in edges) == method["flow"]
+            assert sum(n for a,b,n,d in edges if a//2 != b//2) == method["moves"]
+            assert sum(n*d for a,b,n,d in edges) == method["walk"]
     assert swap["moves"] == 2
     assert any(len(p)>5 for p in swap["paths"])
     demand = [500,500]*32

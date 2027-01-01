@@ -37,7 +37,7 @@ const presets = [
 let rows = structuredClone(base),
   slot = 0,
   mask = 2,
-  page = 0,
+  page = location.hash === "#compare" ? 1 : 0,
   r,
   seq = 0,
   saved = readHistory(),
@@ -49,6 +49,7 @@ const closed = (i) => Boolean(mask & (1 << i)),
 const stat = (label, n, u = "") =>
   `<div class="stat"><small>${label}</small><div class="num">${n} <span>${u}</span></div></div>`;
 function preset(k) {
+  graphOrigin = -1;
   rows = structuredClone(base);
   slot = 0;
   mask = [2, 6, 8, 0, 0, 255][k];
@@ -120,6 +121,7 @@ function render() {
   $("view").innerHTML = [workspace, compare, engine, historyView, seatPlan][
     page
   ]();
+  if (page === 1) drawAllocation();
   if (page === 2) stepPath(0);
 }
 function go(i) {
@@ -240,6 +242,7 @@ function compare() {
  <div class="wrap"><table><tr><th>METHOD</th><th>SEATED</th><th>UNPLACED</th><th>OF WHICH STEP-FREE</th><th>MOVED</th><th>TOTAL WALK</th><th>MEDIAN TIME</th></tr>
  ${data.map((m) => `<tr><td><b>${methods[m.i]}</b></td><td>${m.flow} / ${r.demand}</td><td>${r.demand - m.flow}</td><td>${m.excluded}</td><td>${m.moves}</td><td>${fmt(m.walk)} m</td><td class="mono">${m.us ? m.us.toFixed(2) : "< 0.01"} µs</td></tr>`).join("")}</table></div>
  <div class="pad"><p>Each C method runs 21 times on a fresh copy of the same graph. Timings exclude graph construction and HTTP. Small differences can vary between runs.</p><button onclick="solve()">Run again</button> <button onclick="go(0)">Change rooms</button></div></section>
+ ${graphPanel(data)}
  <div class="grid lower">${[
    ["Seats filled", "flow", r.demand || 1],
    ["Estimated walk · m", "walk", max],
@@ -604,4 +607,70 @@ function downloadSeats() {
         v < 0 ? "Unplaced" : u >> 1 === v >> 1 ? "Stay" : "Move",
       ]);
   downloadRows("seats-" + time(), lines);
+}
+
+// Each column retains the native graph's class IDs. Hide zero-capacity nodes.
+let graphMode = 0, graphOrigin = -1;
+function graphPanel(data) {
+  if (!selected[graphMode]) graphMode = data[0].i;
+  return `<section class="panel lower">
+    <div class="head" style="flex-wrap:wrap"><h2>Exam recovery graph</h2>
+      <div class="actions" style="flex-wrap:wrap"><select aria-label="Graph strategy" onchange="graphMode=+this.value;drawAllocation()">
+        ${data.map(m => `<option value="${m.i}" ${graphMode===m.i?"selected":""}>${methods[m.i]}</option>`).join("")}
+      </select>
+      <select aria-label="Original room" onchange="graphOrigin=+this.value;drawAllocation()">
+        <option value="-1">All origins</option>
+        ${names.map((name,i)=>`<option value="${i}" ${graphOrigin===i?"selected":""}>${name}</option>`).join("")}
+      </select></div>
+    </div><div class="pad" id="allocation" aria-live="polite"></div></section>`;
+}
+function drawAllocation() {
+  const m = r.comparison[graphMode];
+  const room = i => Math.floor(i / 2);
+  const label = i => names[room(i)] + (i%2 ? " · SF" : " · Std");
+  const visible = i => graphOrigin < 0 || room(i) === graphOrigin;
+  const edges = m.assignments.filter(([a]) => visible(a));
+  const nodes = Array.from({length:16}, (_,i) => i);
+  const demand = [], seats = [], sent = nodes.map(()=>0), used = nodes.map(()=>0);
+  for (const i of nodes) {
+    const row = rows[room(i)], d = 2 + slot * 2;
+    demand[i] = i%2 ? row[d+1] : row[d]-row[d+1];
+    seats[i] = closed(room(i)) ? 0 : i%2 ? row[1] : row[0]-row[1];
+  }
+  for (const [a,b,n] of m.assignments) {
+    sent[a] += n;
+    used[b] += n;
+  }
+  const left = nodes.filter(i => visible(i) && demand[i]);
+  const right = nodes.filter(i => seats[i] && (graphOrigin<0 || edges.some(e=>e[1]===i)));
+  const total = left.reduce((s,i)=>s+demand[i],0);
+  const filled = left.reduce((s,i)=>s+sent[i],0);
+  const height = 48 * Math.max(left.length,right.length,2);
+  const y = (list,i) => 32 + height*(list.indexOf(i)+0.5)/list.length;
+  const curve = (x,u,z,v,color,w=1) =>
+    `<path d="M${x},${u} C${(x+z)/2},${u} ${(x+z)/2},${v} ${z},${v}" fill="none" stroke="${color}" stroke-width="${w}" opacity=".8"/>`;
+  function column(list,x,values,limits) {
+    return list.map(i=>{
+      const cy=y(list,i), short=list===left && values[i]<limits[i];
+      return `<rect x="${x}" y="${cy-18}" width="200" height="36" rx="7" fill="${short?"#fce7dc":"#f6f5f0"}" stroke="${short?"#b43d23":"#dedad1"}"/>
+        <text x="${x+10}" y="${cy+5}">${label(i)}</text>
+        <text x="${x+190}" y="${cy+5}" text-anchor="end" font-weight="bold">${values[i]}/${limits[i]}</text>`;
+    }).join("");
+  }
+  const mid = height/2+32;
+  const svg = `<div class="wrap"><svg viewBox="0 0 880 ${height+36}" style="display:block;width:100%;min-width:720px;max-width:980px;margin:auto" role="img" aria-label="Assigned paths from source through demand and seat groups to sink. Details below." fill="#302827" font-size="15">
+    <text x="85" y="18">Origin · seated / requested</text>
+    <text x="595" y="18">Room · used / capacity</text>
+    ${left.map(i=>curve(32,mid,85,y(left,i),"#b5aea3")).join("")}
+    ${right.map(i=>curve(795,y(right,i),848,mid,"#b5aea3")).join("")}
+    ${edges.map(([a,b,n,d])=>`<g><title>${label(a)} → ${label(b)} · ${n} students · ${d} m each</title>${curve(285,y(left,a),595,y(right,b),d?"#b43d23":"#42664c",Math.min(12,2+Math.sqrt(n)))}</g>`).join("")}
+    ${column(left,85,sent,demand)}${column(right,595,used,seats)}
+    ${[32,848].map((x,i)=>`<circle cx="${x}" cy="${mid}" r="21" fill="#302827"/><text x="${x}" y="${mid+5}" text-anchor="middle" fill="white">${i?"T":"S"}</text>`).join("")}
+  </svg></div>`;
+  $("allocation").innerHTML = `<b>${methods[graphMode]} · ${filled} of ${total} seated · ${total-filled} unplaced · ${fmt(edges.reduce((s,[,,n,d])=>s+n*d,0))} person-metres</b>
+    <p>${desc[graphMode]} Read left to right from source (S) to sink (T). <b style="color:#42664c">Green stays local</b> and <b style="color:#b43d23">red moves rooms</b>. Thicker lines carry more students.</p>
+    ${total ? svg : "<p>No requests for this selection.</p>"}
+    <p>Std = standard · SF = step-free. Room totals include all origins. Only assigned routes are drawn. ${left.filter(i=>sent[i]<demand[i]).map(i=>`<b style="color:#b43d23">${label(i)} · ${demand[i]-sent[i]} unplaced</b>`).join(" / ")}</p>
+    ${edges.length ? `<details ${edges.length<=4?"open":""}><summary>Route details (${edges.length})</summary><div class="wrap"><table><tr><th>Origin</th><th>Seat group</th><th>Students</th><th>Walk each</th><th>Person-metres</th></tr>
+    ${edges.map(([a,b,n,d])=>`<tr><td>${label(a)}</td><td>${label(b)}</td><td>${n}</td><td>${d} m</td><td>${fmt(n*d)}</td></tr>`).join("")}</table></div></details>` : ""}`;
 }

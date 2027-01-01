@@ -63,8 +63,21 @@ static void compare(void) {
       }
     }
     printf(
-        "%s{\"flow\":%d,\"moves\":%d,\"walk\":%d,\"excluded\":%d,\"us\":%.2f}",
+        "%s{\"flow\":%d,\"moves\":%d,\"walk\":%d,\"excluded\":%d,\"us\":%.2f,\"assignments\":[",
         mode ? "," : "", total, moved, travel, excluded, times[10]);
+    // Positive reverse capacity records final flow, including local seats.
+    // Each endpoint encodes 2 * room + class (1 means step-free).
+    int first = 1;
+    for (int i = 0; i < 2 * N; i++)
+      for (int j = 2 * N; j < 4 * N; j++) {
+        int count = cap[j][i];
+        if (!count)
+          continue;
+        int meters = price[i][j] ? price[i][j] - 2000000 : 0;
+        printf("%s[%d,%d,%d,%d]", first ? "" : ",", i, j - 2 * N, count, meters);
+        first = 0;
+      }
+    printf("]}");
   }
   printf("],");
 }
